@@ -4,6 +4,29 @@ The shared engine suite passed 115 checks on Windows, including real encodes for
 
 A native edit saved and reopened custom rates of 1.23x and 0.83x, a directional shutter smear, and an RGB tear transition. The desktop preview and CLI render matched across all decoded video frames and audio samples at the same render settings. In the local compatibility audit, 55 valid existing projects round-tripped identically without changing any source manifests. Two already-invalid recipes were identified by the baseline validator.
 
+## Rust core migration
+
+The native CLI runs 20 media and project commands. The Windows editor used the same Rust project validator, presets, and effect builders during the effects and audio acceptance runs. All 31 command forms completed through the desktop job API, including cancellation, restore, map rendering, and recording recovery. Read-only native opening matched the original normalized recipes for all 55 valid saved projects. Two baseline-invalid recipes stayed outside that comparison.
+
+The Rust tests exercise exact effect and transition expressions, existing project normalization, frame clocks, guarded plans, and the same OS writer locks as Python. The differential tools compare decoded output, preserve source manifests, and test the native and compatibility routes. Batch conversion rejects any destination that resolves to a batch input before jobs start.
+
+To reproduce the Windows migration checks, build the release core, run the Rust tests, then run the differential benchmark in a fresh scratch directory.
+
+```powershell
+powershell -NoProfile -File scripts/setup-rust-core.ps1
+cargo test --locked --manifest-path rust/Cargo.toml
+.\.venv\Scripts\python.exe rust/tests/compare_runtime.py .local/rust-comparison --rust .local/rust/vt.exe
+```
+
+The render benchmark uses 12 clip segments from one source and an earlier checkout as the comparison. It checks FFprobe call counts and compares decoded picture and audio before reporting timings. Runtime measurements describe the specific Windows fixtures.
+
+### Measured on Windows
+
+- Fresh-process validation on the synthetic two-clip project took 221 ms in Python and 24 ms in Rust, the median of 15 alternating runs per implementation.
+- Warm validation on a read-only 100-clip edit with 25 custom speed clips took 45.5 ms in Python and 26.1 ms through the desktop Rust adapter. All returned project data matched.
+- A 12-segment velocity export used one source probe per render, down from 12. The median of three alternating runs fell from 3.00 s to 2.08 s. The decoded picture and audio matched in every run.
+- In the existing native player, the representative edit's median seek took 47 ms within a clip and 204 ms across clips. Synchronous clip selection took 9.3 ms. Source startup and decoding accounted for most of the delay on that fixture.
+
 ## Repeat the checks
 
 From the repository folder, use a configured Python environment with FFmpeg on PATH. The optional person-matting check requires the installed model and its local dependencies.

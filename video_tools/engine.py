@@ -336,6 +336,24 @@ def render(raw, target, base=None, overwrite=False, runner=None, quality=20, cod
         p["texts"] = [t for t in p["texts"] if t["start"] < total]
         p["annotations"] = [a for a in p["annotations"] if a["start"] < total]
         p["audio_tracks"] = [a for a in p["audio_tracks"] if a["start"] < total]
+    # Velocity edits often split one source into many timeline clips.
+    # Cache only within this render, and refresh a source when it changes.
+    sources = {}
+
+    def identity(path):
+        stat = Path(path).stat()
+        return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+    def source_info(path):
+        before = identity(path)
+        cached = sources.get(path)
+        if cached is not None and cached[0] == before:
+            return cached[1]
+        info = probe(path)
+        if identity(path) == before:
+            sources[path] = before, info
+        return info
+
     count = len(p["clips"])
     staged = []
     clip_start = 0
@@ -349,7 +367,7 @@ def render(raw, target, base=None, overwrite=False, runner=None, quality=20, cod
             clip_length = min(clip_length, max(total - clip_start, incoming + 1 / fps))
         image = Path(clip["path"]).suffix.lower() in IMAGE_EXTENSIONS
         frozen=clip.get("freeze_at") is not None and not image
-        info = probe(clip["path"])
+        info = source_info(clip["path"])
         if not any(s["codec_type"] == "video" for s in info["streams"]):
             raise ValueError(f"Not a picture or video: {clip['path']}")
         has_audio = not image and not frozen and any(s["codec_type"] == "audio" for s in info["streams"])
@@ -410,7 +428,7 @@ def render(raw, target, base=None, overwrite=False, runner=None, quality=20, cod
         v = "effectv"
     for i, o in enumerate(p["overlays"]):
         image = Path(o["path"]).suffix.lower() in IMAGE_EXTENSIONS
-        oinfo = probe(o["path"])
+        oinfo = source_info(o["path"])
         if not any(s["codec_type"] == "video" for s in oinfo["streams"]):
             raise ValueError("Overlay must contain an image or video")
         if not image and o["source_start"] >= media_duration(oinfo):
@@ -426,7 +444,7 @@ def render(raw, target, base=None, overwrite=False, runner=None, quality=20, cod
             filters.append(f"[{source}]loop=loop=-1:size=1:start=0,setpts=N/({fps}*TB)[{held}]")
             source = held
         if o.get("mask"):
-            mi = probe(o["mask"])
+            mi = source_info(o["mask"])
             if not any(s["codec_type"] == "video" for s in mi["streams"]):
                 raise ValueError("Mask must contain video or an image")
             mask_image = Path(o["mask"]).suffix.lower() in IMAGE_EXTENSIONS
@@ -482,7 +500,7 @@ def render(raw, target, base=None, overwrite=False, runner=None, quality=20, cod
         v = "captioned"
     sounds = []
     for i, track in enumerate(p["audio_tracks"]):
-        info = probe(track["path"])
+        info = source_info(track["path"])
         if not any(s["codec_type"] == "audio" for s in info["streams"]):
             raise ValueError("Audio track has no audio stream")
         if track["source_start"] + track["duration"] > media_duration(info) + .05:
@@ -504,7 +522,7 @@ def render(raw, target, base=None, overwrite=False, runner=None, quality=20, cod
         a = "voicemix"
     if p.get("music"):
         music = p["music"]
-        minfo = probe(music["path"])
+        minfo = source_info(music["path"])
         if not any(s["codec_type"] == "audio" for s in minfo["streams"]):
             raise ValueError("Music file has no audio stream")
         if music["start"] >= media_duration(minfo):

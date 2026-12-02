@@ -5,6 +5,15 @@ from .model import validate, number, frame_at_or_after, IMAGE_EXTENSIONS
 
 
 def inspect_timeline(raw,base=None,at=None):
+    from pathlib import Path
+    from . import rust_core
+    result = rust_core.call("inspect", project=raw, base=str(Path(base or Path.cwd()).resolve()), at=at)
+    if not rust_core.legacy_needed(result):
+        return result
+    return _inspect_python(raw,base,at)
+
+
+def _inspect_python(raw,base=None,at=None):
     p=validate(raw,base);fps=p['canvas']['fps'];cursor=0;clips=[];transitions=[];accents=[]
     def timing(start,end):
         return {'start':round(start/fps,6),'end':round(end/fps,6),'duration':round((end-start)/fps,6),

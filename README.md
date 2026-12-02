@@ -1,6 +1,6 @@
 # Video Tools
 
-Edit and convert local media in the Windows desktop app or from the terminal. The Rust host opens a native WebView2 window. The desktop and the `vt` CLI share the same Python/FFmpeg engine and JSON project format.
+Edit and convert local media in the Windows desktop app or from the terminal. The Rust host opens a native WebView2 window. The desktop and the `vt` CLI share a Rust project validator, effect builders, and the same JSON project format. FFmpeg processes media. A Python compatibility runtime provides the remaining workflows.
 
 - Assemble cuts, overlays, captions, audio and effects. Render a frame or range to check the composed picture and mix.
 - Match cuts to soundtrack beats, harmonic attacks, or percussion. Add short impact transitions, timed effects, camera motion, and per-clip playback rates.
@@ -17,7 +17,7 @@ Install **regular CPython 3.12**, FFmpeg with FFprobe, Rust 1.95 or later with a
 & '.\Open Video Tools.cmd'
 ```
 
-With a preexisting Windows Store Python environment, keep the CLI environment and pass a regular Python environment with the project dependencies to `Setup Desktop.cmd -PythonPath PATH`. For a new environment, use `Setup.cmd -PythonPath PATH` before the desktop setup. Omit `-NoPath` to add the CLI wrapper directory to your user PATH. The editor is built during setup. Opening it does not build anything.
+With a preexisting Windows Store Python environment, keep the CLI environment and pass a regular Python environment with the project dependencies to `Setup Desktop.cmd -PythonPath PATH`. For a new environment, use `Setup.cmd -PythonPath PATH` before the desktop setup. Omit `-NoPath` to add the CLI wrapper directory to your user PATH. Desktop setup builds the native host and the Rust editing core. You can also build the Rust CLI and library with `powershell -File scripts/setup-rust-core.ps1`. Opening the editor does not build anything.
 
 Run `vt gui --project project.json` or `& '.\Open Video Tools.cmd' --project project.json` to open a saved edit. Use `python vt.py --help` for direct CLI access on a machine with the dependencies installed. The native host is Windows-only.
 

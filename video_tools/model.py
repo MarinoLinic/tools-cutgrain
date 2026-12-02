@@ -3,6 +3,7 @@ import copy
 import math
 from pathlib import Path
 from .caption_styles import FACES
+from . import rust_core
 from .impact_transitions import IMPACT_DEFAULTS, IMPACT_TRANSITIONS
 
 TRANSITIONS = {
@@ -112,6 +113,13 @@ def render_batches(clips, width, height):
 
 
 def validate(raw, base=None):
+    result = rust_core.call("validate", project=raw, base=str(Path(base or Path.cwd()).resolve()))
+    if not rust_core.legacy_needed(result):
+        return result
+    return _validate_python(raw, base)
+
+
+def _validate_python(raw, base=None):
     if not isinstance(raw, dict):
         raise ValueError("Project must be a JSON object")
     p = copy.deepcopy(raw)

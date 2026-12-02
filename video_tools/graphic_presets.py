@@ -31,6 +31,10 @@ def stock_graphic(preset, *, at=None, duration, fps=30):
     total = round(duration * fps)
     default = min(1.5 if preset == "letterbox-open" else 1, duration / 3)
     at = min(duration, number(default if at is None else at, "graphic time", 0, duration + 1e-6))
+    from . import rust_core
+    result = rust_core.call("graphic", root=str(ART.parents[2]), preset=preset, at=at, duration=duration, fps=fps)
+    if not rust_core.legacy_needed(result):
+        return result
     at_frame = min(total - 1, round(at * fps))
 
     def length(reference_frames):

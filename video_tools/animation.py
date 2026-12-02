@@ -120,6 +120,14 @@ def fly_position(base, move_in, move_out, axis, clock, length):
 
 
 def push_expression(kind, mode):
+    from . import rust_core
+    result = rust_core.call("push", kind=kind, ease=mode)
+    if not rust_core.legacy_needed(result):
+        return result
+    return _push_expression_python(kind, mode)
+
+
+def _push_expression_python(kind, mode):
     """Directional full-frame push with adjustable temporal easing."""
     u=easing("(1-P)",mode)
     horizontal=kind in ("pushleft","pushright")
@@ -135,6 +143,14 @@ def push_expression(kind, mode):
 
 
 def impulse_transition_expression(kind):
+    from . import rust_core
+    result = rust_core.call("impulse", kind=kind)
+    if not rust_core.legacy_needed(result):
+        return result
+    return _impulse_transition_expression_python(kind)
+
+
+def _impulse_transition_expression_python(kind):
     """Independent visual approximations from the exported Impulse Note frames."""
     if kind == "impulse-light-leak":
         # A bright green diagonal moves into cool blue before the veil recedes.

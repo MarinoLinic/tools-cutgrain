@@ -32,6 +32,10 @@ def face_path(face):
 
 def caption_defaults(name, canvas_width, duration):
     """Produce per-cue defaults so editable overrides stay authoritative."""
+    from . import rust_core
+    result = rust_core.call("caption_defaults", style=name, width=canvas_width, duration=duration)
+    if not rust_core.legacy_needed(result):
+        return result
     if name not in CAPTION_STYLES:
         raise ValueError(f"Unknown caption style {name!r}")
     style = CAPTION_STYLES[name]

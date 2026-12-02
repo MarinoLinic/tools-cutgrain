@@ -2,6 +2,17 @@
 
 The supported desktop entry points are `Open Video Tools.cmd`, the installed `.local/desktop/video-tools.exe`, and `vt gui`. `vt gui --no-open` and explicit loopback port settings remain available for headless and development callers. `bin/vt.cmd` retains its existing interpreter and caller-relative CLI outputs. Build Windows desktop with `Setup Desktop.cmd` after installing the CLI requirements.
 
+## Rust editing core
+
+The Rust crate lives in rust/. Run `scripts/setup-rust-core.ps1` on Windows after installing the CLI requirements. It installs `vt.exe` and `vt_core.dll` in the ignored `.local/rust/` folder. This is a staged migration that shares the editing core with the current desktop renderer and CLI. `vt.exe --native-commands` prints the commands implemented in Rust. Remaining commands run through the compatible Python entry point, with the shared project validator and effect builders loaded from the DLL when present.
+
+- `rust/src/project.rs` owns normalization, frame clocks, timeline inspection, and guarded edits. Keep existing editable JSON and path rebasing semantics. The manifest writer coordinates with the Python writer using the same sidecar locks.
+- `rust/src/effects.rs`, `recipes.rs`, `layers.rs`, and `xfade.rs` expand validated options into duration-aware presets, overlays, captions, and FFmpeg instructions. Keep user input confined to the typed vocabulary. FFmpeg still runs the pixel and audio work.
+- `rust/src/bin/vt.rs` routes normal command arguments. The Rust executable and desktop adapter use the same project and effect implementations. The Python bridge loads the DLL only from the checkout or the explicit local override. Its request and returned buffer are bounded by the in-process ABI contract.
+- `VT_RUST_CORE_DISABLE=1` uses the Python reference paths for differential testing and rollback. Validate feature parity before extending the install path.
+
+Run `cargo test --locked --manifest-path rust/Cargo.toml`, then run `rust/tests/compare_runtime.py` with a fresh scratch directory and the release `vt.exe`. Python remains a test oracle for formats and command behavior. Run the existing media suite with the candidate DLL enabled and use the desktop job API fixture to cover commands across both runtimes. Source switching and decoder setup dominated our representative timeline seek measurements. The WebView interface is in use pending a targeted preview optimization.
+
 ## Architecture
 
 - `desktop/src/desktop.rs` creates the native Windows window and a Job for the renderer. Preserve the suspended start, PID check and handshake so closing or terminating the host releases the process tree.

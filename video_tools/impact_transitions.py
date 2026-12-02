@@ -58,6 +58,14 @@ def _lateral_smear(source, direction):
 
 
 def impact_expression(kind, frames):
+    from . import rust_core
+    result = rust_core.call("impact_expression", kind=kind, frames=frames)
+    if not rust_core.legacy_needed(result):
+        return result
+    return _impact_expression_python(kind, frames)
+
+
+def _impact_expression_python(kind, frames):
     """Return an xfade expression with a cut at the overlap's center frame."""
     middle = frames // 2
     prefix = f"st(0,clip(floor((1-P)*{frames}+0.5),0,{frames}));"

@@ -41,3 +41,5 @@ examples/maps/assets/world/
 *.pem
 *.pfx
 *.key
+/rust/target/
+/project-parity/

@@ -36,6 +36,14 @@ for direction, incoming, outgoing in (("left", .424737, .476383),
 
 
 def apply_recipe(item, collection, name, options=None):
+    from . import rust_core
+    result = rust_core.call("apply_recipe", item=item, collection=collection, name=name, options=options)
+    if not rust_core.legacy_needed(result):
+        return result
+    return _apply_recipe_python(item, collection, name, options)
+
+
+def _apply_recipe_python(item, collection, name, options=None):
     if not isinstance(name, str) or name not in RECIPES:
         raise ValueError(f"Unknown motion recipe: {name}")
     spec = RECIPES[name]

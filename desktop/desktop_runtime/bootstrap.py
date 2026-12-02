@@ -71,11 +71,18 @@ class ToolJobs:
             if event.is_set():
                 self.update(key, status="cancelled")
                 return
-            argv = [sys.executable, "-B", "-X", "utf8", str(self.renderer.ROOT / "vt.py"), *args]
+            root = self.renderer.ROOT
+            native = root / ".local/rust/vt.exe"
+            env = os.environ.copy()
+            if native.is_file() and env.get("VT_RUST_CORE_DISABLE") != "1":
+                argv = [str(native), *args]
+                env.update(VT_COMPAT_ROOT=str(root), VT_COMPAT_PYTHON=sys.executable)
+            else:
+                argv = [sys.executable, "-B", "-X", "utf8", str(root / "vt.py"), *args]
             with stdout.open("wb") as out, stderr.open("wb") as err:
                 proc = subprocess.Popen(
                     argv, cwd=self.output, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
-                    creationflags=self.renderer.engine.HIDDEN,
+                    creationflags=self.renderer.engine.HIDDEN, env=env,
                 )
                 while proc.poll() is None:
                     if event.wait(.12):

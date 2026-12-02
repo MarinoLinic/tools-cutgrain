@@ -532,6 +532,9 @@ def main(argv=None):
             else:
                 folder = Path(args.output or Path.cwd())
                 targets = [folder / (Path(source).stem + "-converted." + args.format) for source in args.inputs]
+            input_paths = {str(Path(source).expanduser().resolve()).casefold() for source in args.inputs}
+            if any(str(target.expanduser().resolve()).casefold() in input_paths for target in targets):
+                raise ValueError("Batch output must not overwrite an input file")
             if len({str(t.resolve()).casefold() for t in targets}) != len(targets):
                 raise ValueError("Inputs have duplicate output names; convert them separately with explicit filenames")
             for source, target in zip(args.inputs, targets):

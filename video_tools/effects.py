@@ -1,5 +1,6 @@
 """Small, validated effect vocabulary; never accept raw FFmpeg expressions."""
 from .model import number
+from . import rust_core
 from .stylized_effects import LOOKS, look_filter
 from .timed_effects import validate_accents, accent_filters
 
@@ -32,6 +33,13 @@ def validate_effects(raw, *, fps=None, length=None):
 
 
 def filters(raw, *, fps=None):
+    result = rust_core.call("effect_filters", effects=raw, fps=fps)
+    if not rust_core.legacy_needed(result):
+        return result
+    return _filters_python(raw, fps=fps)
+
+
+def _filters_python(raw, *, fps=None):
     e = validate_effects(raw, fps=fps)
     presets = {
         "none": [], "vivid": ["eq=saturation=1.3:contrast=1.08"],

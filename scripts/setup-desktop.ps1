@@ -70,3 +70,5 @@ try {
 } finally {
     Pop-Location
 }
+
+& (Join-Path $PSScriptRoot 'setup-rust-core.ps1') -Offline:$Offline
