@@ -1,0 +1,176 @@
+{
+  "title": "The Mongol Empire",
+  "subtitle": "EURASIA IN THE 13TH CENTURY",
+  "note": "Approximate frontier animation · Schematic routes · Cliopatria / Seshat (CC BY 4.0) · Natural Earth",
+  "duration": 76,
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "base": {
+    "land": "assets/world/land.geojson",
+    "lakes": "assets/world/lakes.geojson",
+    "terrain": "assets/world/terrain.jpg"
+  },
+  "layers": [
+    {"id": "empire-1206", "source": "assets/history/cliopatria-mongol-empire-1206.geojson", "color": "#efb45d", "opacity": 0.76},
+    {"id": "empire-1216", "source": "assets/history/cliopatria-mongol-empire-1216.geojson", "color": "#efb45d", "opacity": 0.76},
+    {"id": "empire-1220", "source": "assets/history/cliopatria-mongol-empire-1220.geojson", "color": "#efb45d", "opacity": 0.76},
+    {"id": "empire-1227", "source": "assets/history/cliopatria-mongol-empire-1227.geojson", "color": "#efb45d", "opacity": 0.76},
+    {"id": "empire-1250", "source": "assets/history/cliopatria-mongol-empire-1250.geojson", "color": "#efb45d", "opacity": 0.76},
+    {"id": "empire-1260", "source": "assets/history/cliopatria-mongol-empire-1260.geojson", "color": "#efb45d", "opacity": 0.76},
+    {"id": "realms-1279", "source": "assets/history/cliopatria-mongol-empire-1279.geojson", "color": "#efb45d", "opacity": 0.76},
+    {"id": "golden-horde", "source": "assets/history/cliopatria-golden-horde-1294.geojson", "color": "#e5ad62", "opacity": 0.76},
+    {"id": "ilkhanate", "source": "assets/history/cliopatria-ilkhanate-1294.geojson", "color": "#db8279", "opacity": 0.76},
+    {"id": "chagatai", "source": "assets/history/cliopatria-chagatai-khanate-1294.geojson", "color": "#9db787", "opacity": 0.76},
+    {"id": "yuan", "source": "assets/history/cliopatria-yuan-dynasty-1294.geojson", "color": "#76aac6", "opacity": 0.76}
+  ],
+  "chapters": [
+    {
+      "at": 0, "date": "1206–1294", "title": "The Mongol Empire",
+      "detail": "From the steppe across Eurasia",
+      "layers": ["realms-1279"],
+      "legend": [{"label": "Mongol-ruled realms, c. 1279", "color": "#efb45d"}],
+      "camera": [
+        {"at": 0, "lon": 72, "lat": 38, "distance": 2.42, "pitch": 0},
+        {"at": 4, "lon": 84, "lat": 44, "distance": 1.74, "pitch": 0}
+      ]
+    },
+    {
+      "at": 5, "date": "1206", "title": "The Steppe Unites", "blend": 0,
+      "detail": "Temüjin is proclaimed Genghis Khan.",
+      "layers": ["empire-1206"],
+      "legend": [{"label": "Mongol rule and influence", "color": "#efb45d"}],
+      "camera": [
+        {"at": 5, "lon": 104, "lat": 47, "distance": 0.72, "pitch": 1},
+        {"at": 12, "lon": 107, "lat": 45, "distance": 0.59, "pitch": 1}
+      ],
+      "labels": [
+        {"text": "Mongolian Plateau", "coordinates": [104.5, 46.5], "kind": "region", "at": 5.7}
+      ]
+    },
+    {
+      "at": 13, "date": "1211–1216", "title": "Into Northern China", "frontier": 5.0,
+      "detail": "The Jin capital falls in 1215.",
+      "layers": ["empire-1216"],
+      "legend": [{"label": "Approximate extent, c. 1216", "color": "#efb45d"}],
+      "camera": [
+        {"at": 13, "lon": 108, "lat": 46, "distance": 0.62, "pitch": 1},
+        {"at": 20, "lon": 113, "lat": 43, "distance": 0.59, "pitch": 1}
+      ],
+      "labels": [
+        {"text": "Zhongdu (Beijing)", "coordinates": [116.34, 39.88], "kind": "city", "align": "right", "at": 15.6},
+        {"text": "Jin dynasty", "coordinates": [111, 34.5], "kind": "region", "at": 14.2}
+      ],
+      "routes": [
+        {"coordinates": [[107.3, 46.9], [111.9, 44], [114.8, 41.5], [116.34, 39.88]], "start": 14, "end": 16.4, "dashed": true, "color": "#fff1cd"}
+      ]
+    },
+    {
+      "at": 21, "date": "1219–1220", "title": "West to Khwarazm", "frontier": 5.8,
+      "detail": "Bukhara and Samarkand fall in 1220.",
+      "layers": ["empire-1220"],
+      "legend": [{"label": "Approximate extent, c. 1220", "color": "#efb45d"}],
+      "camera": [
+        {"at": 21, "lon": 84, "lat": 44, "distance": 0.92, "pitch": 1},
+        {"at": 29, "lon": 72, "lat": 41, "distance": 0.65, "pitch": 1}
+      ],
+      "labels": [
+        {"text": "Bukhara", "coordinates": [64.43, 39.77], "kind": "city", "align": "left", "at": 24.2},
+        {"text": "Samarkand", "coordinates": [66.96, 39.65], "kind": "city", "align": "right", "at": 25}
+      ],
+      "routes": [
+        {"coordinates": [[97, 46], [84.2, 45], [75.7, 43], [67.27, 42.85], [64.43, 39.77], [66.96, 39.65]], "start": 22, "end": 26, "dashed": true, "color": "#fff1cd"}
+      ]
+    },
+    {
+      "at": 30, "date": "1227", "title": "The Empire Genghis Left", "frontier": 4.0,
+      "detail": "His successors inherit lands far beyond the steppe.",
+      "layers": ["empire-1227"],
+      "legend": [{"label": "Mongol rule and influence", "color": "#efb45d"}],
+      "camera": [
+        {"at": 30, "lon": 96, "lat": 45, "distance": 1.1, "pitch": 1},
+        {"at": 35, "lon": 89, "lat": 45, "distance": 1.37, "pitch": 0}
+      ],
+      "labels": [
+        {"text": "Central Asia", "coordinates": [73, 40], "kind": "region"},
+        {"text": "Mongolian Plateau", "coordinates": [105, 47], "kind": "region"}
+      ]
+    },
+    {
+      "at": 36, "date": "1237–1241", "title": "The Western Campaigns", "frontier": 7.2,
+      "detail": "Kyiv falls. Armies push into Poland and Hungary.",
+      "layers": ["empire-1250"],
+      "legend": [
+        {"label": "Extent after campaigns, c. 1250", "color": "#efb45d"},
+        {"label": "Campaign routes", "color": "#fff1cd"}
+      ],
+      "camera": [
+        {"at": 36, "lon": 40, "lat": 49, "distance": 0.7, "pitch": 0},
+        {"at": 47, "lon": 29, "lat": 48, "distance": 0.6, "pitch": 1}
+      ],
+      "labels": [
+        {"text": "Kyiv · 1240", "coordinates": [30.52, 50.45], "kind": "city", "align": "right", "at": 39.9},
+        {"text": "Legnica", "coordinates": [16.16, 51.21], "kind": "city", "align": "left", "at": 42.9},
+        {"text": "Mohi", "coordinates": [20.94, 47.98], "kind": "city", "align": "left", "at": 43.4}
+      ],
+      "routes": [
+        {"coordinates": [[49, 55], [40.7, 53.9], [34.5, 51.3], [30.52, 50.45]], "start": 37, "end": 40.2, "dashed": true, "color": "#fff1cd"},
+        {"coordinates": [[30.52, 50.45], [24.4, 51.0], [19.9, 50.1], [16.16, 51.21]], "start": 40, "end": 43.2, "dashed": true, "color": "#fff1cd"},
+        {"coordinates": [[30.52, 50.45], [24.1, 49.1], [22.2, 48.3], [20.94, 47.98]], "start": 40.3, "end": 43.7, "dashed": true, "color": "#fff1cd"}
+      ]
+    },
+    {
+      "at": 48, "date": "1258–1260", "title": "Baghdad Falls", "frontier": 5.5,
+      "detail": "Hülegü's army sacks the Abbasid capital in 1258.",
+      "layers": ["empire-1260"],
+      "legend": [{"label": "Approximate extent, c. 1260", "color": "#efb45d"}],
+      "camera": [
+        {"at": 48, "lon": 52, "lat": 36, "distance": 0.69, "pitch": 1},
+        {"at": 56, "lon": 47, "lat": 34, "distance": 0.55, "pitch": 1}
+      ],
+      "labels": [
+        {"text": "Baghdad", "coordinates": [44.37, 33.31], "kind": "city", "align": "left", "at": 50.7},
+        {"text": "Iranian Plateau", "coordinates": [54, 31], "kind": "region"}
+      ],
+      "routes": [
+        {"coordinates": [[60.5, 37.5], [53.7, 36.6], [48.5, 35.5], [44.37, 33.31]], "start": 49, "end": 51.6, "dashed": true, "color": "#fff1cd"}
+      ]
+    },
+    {
+      "at": 57, "date": "1279", "title": "The Southern Song Falls", "frontier": 5.8,
+      "detail": "Kublai Khan's Yuan dynasty completes its conquest.",
+      "layers": ["realms-1279"],
+      "legend": [{"label": "Mongol-ruled realms, c. 1279", "color": "#efb45d"}],
+      "camera": [
+        {"at": 57, "lon": 116, "lat": 31, "distance": 0.57, "pitch": 1},
+        {"at": 65, "lon": 114, "lat": 30, "distance": 0.76, "pitch": 0}
+      ],
+      "labels": [
+        {"text": "Hangzhou · 1276", "coordinates": [120.16, 30.25], "kind": "city", "align": "right", "at": 59.4},
+        {"text": "Yamen · 1279", "coordinates": [113.08, 22.23], "kind": "city", "align": "left", "at": 61.9},
+        {"text": "Yuan dynasty", "coordinates": [109.8, 35], "kind": "region"}
+      ]
+    },
+    {
+      "at": 66, "date": "1294", "title": "Four Mongol Realms", "frontier": 6.4,
+      "detail": "A dynasty in China and three khanates across Eurasia.",
+      "layers": ["golden-horde", "ilkhanate", "chagatai", "yuan"],
+      "legend": [
+        {"label": "Golden Horde", "color": "#e5ad62"},
+        {"label": "Ilkhanate", "color": "#db8279"},
+        {"label": "Chagatai Khanate", "color": "#9db787"},
+        {"label": "Yuan dynasty", "color": "#76aac6"}
+      ],
+      "camera": [
+        {"at": 66, "lon": 76, "lat": 42, "distance": 1.38, "pitch": 0},
+        {"at": 71, "lon": 78, "lat": 43, "distance": 1.25, "pitch": 0}
+      ],
+      "labels": [
+        {"text": "Golden Horde", "coordinates": [47, 51], "kind": "region", "at": 66.4},
+        {"text": "Ilkhanate", "coordinates": [47, 32], "kind": "region", "at": 66.7},
+        {"text": "Chagatai Khanate", "coordinates": [75, 39], "kind": "region", "at": 67},
+        {"text": "Yuan dynasty", "coordinates": [112, 41], "kind": "region", "at": 67.3}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "title": "Croatia",
+  "subtitle": "Adriatic Sea",
+  "note": "Terrain and modern boundaries: Natural Earth",
+  "duration": 10,
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "base": {
+    "land": "assets/world/land.geojson",
+    "lakes": "assets/world/lakes.geojson",
+    "terrain": "assets/world/terrain.jpg",
+    "countries": "assets/world/countries.geojson",
+    "detail_bounds": [5, 37, 25, 51]
+  },
+  "layers": [
+    {
+      "id": "croatia",
+      "source": "assets/world/countries.geojson",
+      "feature": "HRV",
+      "color": "#4FC8AB",
+      "opacity": 0.76
+    }
+  ],
+  "chapters": [
+    {
+      "at": 0,
+      "layout": "chapter",
+      "date": "EUROPE",
+      "title": "Croatia",
+      "detail": "The Adriatic coast",
+      "layers": ["croatia"],
+      "legend": [{"label": "Croatia", "color": "#4FC8AB"}],
+      "camera": [
+        {"at": 0, "lon": 17, "lat": 44, "distance": 0.52, "pitch": 0},
+        {"at": 6.5, "lon": 15.8, "lat": 44.5, "distance": 0.14, "pitch": 19, "roll": -3},
+        {"at": 10, "lon": 15.8, "lat": 44.6, "distance": 0.095, "pitch": 28, "roll": -6}
+      ],
+      "labels": [
+        {"text": "Zagreb", "coordinates": [15.982, 45.815], "at": 2.1},
+        {"text": "Rijeka", "coordinates": [14.442, 45.327], "align": "left", "at": 4.1},
+        {"text": "Split", "coordinates": [16.440, 43.508], "at": 4.1},
+        {"text": "Adriatic Sea", "coordinates": [14.45, 43.65], "kind": "region", "at": 2.1}
+      ]
+    }
+  ]
+}

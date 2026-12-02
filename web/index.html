@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Video Tools</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body>
+<header class="topbar"><div class="brand" aria-label="Video Tools"><span class="mark">▶</span><span>Video Tools</span></div><span class="local"><i></i> On your computer</span><button id="help" class="quiet">CLI guide</button><button id="quit" class="quiet">Quit</button></header>
+<main>
+<div class="heading"><div><h1>Video editor</h1></div><div class="project-actions"><button id="open-project">Open project</button><button id="save-project">Save project</button><button id="new-project" class="quiet">New</button></div></div>
+<nav class="tabs" aria-label="Workspace"><button id="edit-tab" class="tab active" aria-selected="true">Editor</button><button id="convert-tab" class="tab" aria-selected="false">Converter</button><span id="summary">Start with a photo or video</span></nav>
+<section id="editor" class="workspace">
+<aside class="library panel"><div class="panel-heading"><h2>Media</h2><span id="media-count" class="count">0</span></div><p class="hint">Photos and clips, in the order you want.</p><div class="add-actions"><button id="add-media" class="primary">＋ Add files</button><button id="paste-paths" aria-label="Add files using local paths">Paste paths</button></div><div id="media-list" class="media-list"></div><div id="empty-library" class="empty-small">No media added.</div><button id="load-example" class="example" hidden>Try the Halloween example <span>↗</span></button></aside>
+<section class="preview-panel panel">
+  <div class="panel-heading"><h2>Preview</h2><span id="preview-label" class="hint">Selected clip</span></div>
+  <div class="stage" id="stage"><div id="preview-frame" class="preview-frame">
+    <img id="still" alt="Selected media preview" hidden><video id="player" controls playsinline preload="metadata" hidden></video>
+    <div id="asset-preview"></div><div id="text-preview"></div><div id="focal-guides" aria-hidden="true" hidden></div>
+    <svg id="annotation-preview" aria-label="Draw an outline" preserveAspectRatio="none"></svg>
+    <div id="empty-preview"><span class="film-icon">▶</span><h3>Add photos or video</h3></div>
+  </div></div>
+  <div class="range-playback" id="range-playback" hidden>
+    <button id="range-play">Play</button>
+    <input id="range-seek" type="range" aria-label="Position within preview range" min="0" max="1" value="0" step="0.01" disabled>
+    <span class="mono" id="range-clock"></span>
+    <button id="range-mute">Mute</button>
+    <div class="range-frames" aria-label="Review by frame">
+      <button id="range-previous-frame" class="quiet" aria-label="Previous frame" title="Previous frame">−1 frame</button>
+      <span id="range-frame-number" class="mono"></span>
+      <button id="range-next-frame" class="quiet" aria-label="Next frame" title="Next frame">+1 frame</button>
+      <button id="range-compare" class="quiet" hidden>Show earlier</button>
+      <button id="range-focal-guides" class="quiet" aria-pressed="false" title="Show the frame center and any active effect centers">Focal guides</button>
+    </div>
+    <p id="range-focal-label" class="hint" hidden></p>
+  </div>
+  <div class="preview-footer"><span id="canvas-label">854 × 480 · 30 fps</span><button id="preview-button">▶ Render preview</button></div>
+</section>
+<aside class="inspector panel"><div class="panel-heading"><h2>Clip settings</h2><span id="selected-number" class="hint">—</span></div><div id="clip-settings" hidden>
+<label>Time on timeline <span class="unit">seconds</span><input id="clip-duration" type="number" min="0.1" step="0.1"></label>
+<div class="two-fields"><label>Start in source<input id="clip-start" type="number" min="0" step="0.1"></label><label>Speed (×)<input id="clip-speed" type="number" min=".25" max="4" step="any" list="speed-presets" required></label></div>
+<label class="check"><input id="clip-freeze" type="checkbox"> Hold a video frame</label><label>Frame source time (s)<input id="clip-freeze-at" type="number" min="0" step=".001"></label><label>Picture motion<select id="clip-motion"><option value="none">Still</option><option value="zoom-in">Slow zoom in</option><option value="zoom-out">Slow zoom out</option></select></label>
+<label>Fit to frame<select id="clip-fit"><option value="cover">Fill & crop</option><option value="contain">Fit with black bars</option></select></label>
+<details><summary>Clip effects & color</summary><div id="clip-effects"></div></details><label>Clip audio <span id="clip-volume-value" class="unit">100%</span><input id="clip-volume" type="range" min="0" max="2" step="0.05"></label>
+<details><summary>Crop & camera movement</summary><div id="clip-crop"></div><div class="add-actions"><button id="zoom-clip">Zoom in</button><button id="pan-clip">Pan across</button><button id="punch-in-clip">Punch in</button><button id="punch-out-clip">Punch out</button><button id="zoom-cut-clip">Zoom into cut</button><button id="reset-motion">Clear movement</button></div><div id="clip-keyframes"></div></details>
+<details><summary>Voice & pauses</summary><label>Audio cleanup<select id="clip-audio-preset"></select></label><div class="two-fields"><label>Fade in (s)<input id="clip-fade-in" type="number" min="0" step=".01"></label><label>Fade out (s)<input id="clip-fade-out" type="number" min="0" step=".01"></label><label>Quiet below (dB)<input id="pause-threshold" type="number" min="-80" max="-10" value="-38"></label><label>Minimum pause (s)<input id="pause-minimum" type="number" min=".1" value=".45" step=".05"></label><label>Keep at edges (s)<input id="pause-padding" type="number" min="0" max="1" value=".12" step=".01"></label></div><button id="analyze-pauses">Review pause cuts</button></details><div class="divider"></div><label>Transition to next clip<select id="clip-transition"></select></label><label>Transition time <span class="unit">seconds</span><input id="clip-overlap" type="number" min="0.05" max="10" step="0.01"></label><div id="push-controls" hidden><label>Movement curve<select id="transition-ease"></select></label><div class="time-presets"><button data-transition-time=".2">Fast · 0.20s</button><button data-transition-time=".48">0.48s</button><button data-transition-time=".9">Slow · 0.90s</button></div></div><p id="transition-frames" class="hint" hidden></p><p id="transition-message" class="hint transition-message" role="status" hidden></p><p id="last-clip-note" class="hint" hidden>The last clip has no outgoing transition.</p>
+<div class="reorder"><button id="move-left" aria-label="Move selected clip earlier">← Earlier</button><button id="move-right" aria-label="Move selected clip later">Later →</button><button id="remove-clip" class="danger">Remove</button></div>
+</div><p id="empty-settings" class="hint">Select a clip to adjust its timing and transition.</p></aside>
+<section class="timeline panel">
+  <div class="panel-heading"><h2>Timeline</h2><span id="timeline-duration" class="mono">00:00.00</span></div>
+  <div id="timeline-track" class="timeline-track"></div>
+  <p class="hint timeline-note">Transitions overlap neighboring clips. Use Earlier / Later to change the order.</p>
+  <details id="rhythm-review">
+    <summary>Soundtrack rhythm</summary>
+    <div class="rhythm-header">
+      <p id="rhythm-status" class="hint" role="status" tabindex="-1"></p>
+      <div class="rhythm-actions">
+        <button id="rhythm-add-music">Add music</button>
+        <button id="rhythm-analyze" hidden>Analyze soundtrack</button>
+        <button id="rhythm-cancel" hidden>Cancel analysis</button>
+      </div>
+    </div>
+    <p id="rhythm-error" class="error" role="alert" hidden></p>
+    <details class="rhythm-grid-settings" id="rhythm-grid-settings" hidden>
+      <summary>Tempo and bar start</summary>
+      <div class="rhythm-grid-fields">
+        <label>Pulse (BPM)<input id="rhythm-bpm" type="number" min="50" max="240" step="any" placeholder="Auto"></label>
+        <label>Bar start (s)<input id="rhythm-downbeat" type="number" min="0" step="any" placeholder="Auto"></label>
+        <label>Beats per bar<input id="rhythm-meter" type="number" min="2" max="12" step="1" value="4"></label>
+      </div>
+      <div class="rhythm-actions">
+        <button id="rhythm-grid-apply">Apply grid</button>
+        <button id="rhythm-grid-at" class="quiet" disabled>Use playhead as bar start</button>
+      </div>
+    </details>
+    <div id="rhythm-result" hidden>
+      <div class="rhythm-tools">
+        <div class="rhythm-actions" aria-label="Soundtrack transport">
+          <button id="rhythm-play">Play soundtrack</button>
+          <button id="rhythm-previous" aria-label="Previous beat" title="Previous beat">←</button>
+          <button id="rhythm-next" aria-label="Next beat" title="Next beat">→</button>
+        </div>
+        <div class="rhythm-options">
+          <label>Events<select id="rhythm-kind">
+            <option value="hierarchy">All musical events</option>
+            <option value="downbeat">Bar starts</option>
+            <option value="beat">Main beats</option>
+            <option value="subbeat">Subbeats</option>
+            <option value="syncopation">Off-grid attacks</option>
+            <option value="onsets">All measured attacks</option>
+            <option value="harmonic">Harmonic attacks</option>
+            <option value="percussive">Percussion attacks</option>
+          </select></label>
+          <label>Zoom<select id="rhythm-zoom"><option value="0">Overview</option><option value="12">12 seconds</option><option value="4">4 seconds</option></select></label>
+          <label>Waveform<select id="rhythm-band"><option value="mix">Full mix</option><option value="bass">Bass energy</option><option value="mid">Midrange energy</option><option value="high">High energy</option><option value="harmonic">Harmonic changes</option><option value="percussive">Percussion changes</option></select></label>
+        </div>
+      </div>
+      <div class="rhythm-chart" id="rhythm-chart">
+        <div class="rhythm-plot" id="rhythm-plot">
+          <canvas id="rhythm-waveform" aria-hidden="true"></canvas>
+          <div class="rhythm-cursor" id="rhythm-cursor" aria-hidden="true"></div>
+        </div>
+        <div class="rhythm-ruler" id="rhythm-ruler" aria-hidden="true"></div>
+      </div>
+      <div class="rhythm-position">
+        <input type="range" id="rhythm-seek" aria-label="Soundtrack timeline position" min="0" max="1" value="0" step="any" aria-describedby="rhythm-clock">
+        <span class="mono" id="rhythm-clock" title="Soundtrack time and nearest output frame"></span>
+      </div>
+      <div class="rhythm-key" aria-label="Waveform legend">
+        <span class="rhythm-key-downbeat" data-grid-key>Bar start</span><span class="rhythm-key-event" data-grid-key>Beat</span><span class="rhythm-key-subbeat" data-grid-key>Subbeat</span><span class="rhythm-key-optional" data-grid-key>Off-grid attack</span><span class="rhythm-key-harmonic" id="rhythm-key-harmonic" hidden>Harmonic attack</span><span class="rhythm-key-percussive" id="rhythm-key-percussive" hidden>Percussion attack</span><span class="rhythm-key-cut">Cut / transition</span><span class="rhythm-key-marker">Cue / marker</span>
+      </div>
+      <div class="rhythm-edit">
+        <section aria-labelledby="rhythm-edit-heading">
+          <h2 id="rhythm-edit-heading">Align a cut or transition</h2>
+          <div class="rhythm-options">
+            <label>Clip boundary<select id="rhythm-cut"></select></label>
+            <label id="rhythm-anchor-label" hidden>Align by<select id="rhythm-anchor"><option value="start">Start</option><option value="middle">Midpoint</option><option value="end">End</option></select></label>
+          </div>
+          <div class="rhythm-actions">
+            <button id="rhythm-nearest">Find nearest beat</button>
+            <button id="rhythm-snap-attack" class="quiet" hidden>Use measured attack</button>
+            <button id="rhythm-align">Align to playhead</button>
+            <button id="rhythm-preview">Preview cut</button>
+          </div>
+          <p id="rhythm-alignment" class="hint"></p>
+          <p id="rhythm-alignment-feedback" class="hint" role="status"></p>
+        </section>
+        <section aria-labelledby="rhythm-marker-heading">
+          <h2 id="rhythm-marker-heading">Mark a cue</h2>
+          <label>Expected action<select id="rhythm-cue-action"><option value="">Marker only</option><option value="cut">Cut or transition</option><option value="accent">Timed effect or overlay</option><option value="hold">Keep the shot</option></select></label>
+          <label>Cue label<input id="rhythm-marker-label" type="text" maxlength="120" placeholder="Use the event name"></label>
+          <details id="rhythm-cue-timing" hidden>
+            <summary>Cue timing</summary>
+            <div class="two-fields">
+              <label>Lead / lag (frames)<input id="rhythm-cue-offset" type="number" min="-20" max="20" step="1" value="0"></label>
+              <label>Tolerance (frames)<input id="rhythm-cue-tolerance" type="number" min="0" max="30" step="1" value="1"></label>
+            </div>
+            <label id="rhythm-cue-phase-label" hidden>Check effect at<select id="rhythm-cue-phase"><option value="start">Start</option><option value="peak">Pulse peak</option></select></label>
+          </details>
+          <button id="rhythm-add-marker">Add cue</button>
+          <p id="rhythm-feedback" class="hint" role="status"></p>
+        </section>
+      </div>
+      <section class="rhythm-audit" aria-labelledby="rhythm-audit-heading">
+        <div class="rhythm-audit-head">
+          <div><h2 id="rhythm-audit-heading">Cut and cue check</h2><p id="rhythm-audit-summary" class="hint" role="status"></p></div>
+          <button id="rhythm-run-audit">Check timing</button>
+        </div>
+        <details id="rhythm-encoded-review">
+          <summary>Check the rendered picture</summary>
+          <div class="rhythm-actions"><button id="rhythm-check-export">Check export file</button><button id="rhythm-pick-encode" class="quiet">Choose a video</button><button id="rhythm-play-encoded" class="quiet" hidden>Open checked export</button></div>
+          <p id="rhythm-encoded-summary" class="hint" role="status"></p>
+          <ul id="rhythm-encoded-results" aria-label="Decoded cuts to review" hidden></ul>
+        </details>
+        <div id="rhythm-audit-results" hidden>
+          <div id="rhythm-cue-focus" class="rhythm-cue-focus" hidden>
+            <p id="rhythm-cue-focus-label" class="hint"></p><button id="rhythm-preview-cue" class="quiet">Preview cue</button>
+          </div>
+          <ul id="rhythm-cue-results" aria-label="Marked cue results"></ul>
+            <details id="rhythm-pacing"><summary>Shot pacing</summary>
+              <p id="rhythm-pacing-summary" class="hint"></p>
+              <ul id="rhythm-pacing-shots" aria-label="Shots from longest to shortest"></ul>
+            </details>
+          <details><summary>All cut timings</summary><ul id="rhythm-cut-results" aria-label="Cut timings"></ul></details>
+        </div>
+      </section>
+      <audio id="rhythm-audio" preload="metadata" hidden></audio>
+    </div>
+  </details>
+  <details id="timeline-review">
+    <summary>Markers and range preview</summary>
+    <div class="timeline-review-grid">
+      <section aria-labelledby="markers-heading">
+        <h2 id="markers-heading">Markers</h2>
+        <label>Timeline marker<select id="marker-select"></select></label>
+        <div class="marker-fields">
+          <label>Label<input id="marker-label" type="text" maxlength="120"></label>
+          <label>Time (s)<input id="marker-time" type="number" min="0" step="any"></label>
+        </div>
+        <div class="reorder">
+          <button id="add-marker">Add</button>
+          <button id="update-marker">Update</button>
+          <button id="remove-marker" class="danger">Remove</button>
+          <button id="preview-marker">Preview marker</button>
+        </div>
+      </section>
+      <section aria-labelledby="range-heading">
+        <h2 id="range-heading">Preview a range</h2>
+        <div class="two-fields">
+          <label>Start (s)<input id="range-start" type="number" min="0" step="any" value="0"></label>
+          <label>End (s)<input id="range-end" type="number" min="0" step="any"></label>
+        </div>
+        <button id="preview-range">Render range</button>
+      </section>
+    </div>
+    <p class="error" id="timeline-error" role="alert" hidden></p>
+  </details>
+</section>
+<section class="sound panel"><div class="panel-heading"><h2>Soundtrack</h2><button id="add-music">＋ Add music</button></div><p id="no-music" class="hint">Keep the original sound, or add a music file.</p><div id="music-settings" hidden><div class="music-file"><span>♫</span><strong id="music-name"></strong><button id="remove-music" class="quiet" aria-label="Remove music">×</button></div><div class="two-fields"><label>Start in song<input id="music-start" type="number" min="0" step="0.1" value="0"></label><label>Volume<input id="music-volume" type="number" min="0" max="4" step="0.05" value="0.65"></label><label>Fade in (s)<input id="music-fade-in" type="number" min="0" step="0.1" value="0.15"></label><label>Fade out (s)<input id="music-fade-out" type="number" min="0" step="0.1" value="0.5"></label></div><label class="check"><input id="music-loop" type="checkbox" checked> Loop to fill the movie</label><label class="check"><input id="music-duck" type="checkbox"> Lower music during speech</label></div></section>
+<section class="annotations-panel panel"><div class="panel-heading"><h2>Object highlights</h2><button id="draw-outline">Draw outline</button></div><p id="drawing-hint" class="hint" hidden>Drag around the object in the preview, then release.</p><div id="annotation-list"></div></section><section class="audio-panel panel"><div class="panel-heading"><h2>Narration & sound effects</h2><button id="add-sound">Add sound</button></div><button id="paste-sound">Paste audio paths</button><div id="sound-list"></div></section><section class="titles panel"><div class="panel-heading"><h2>Words on screen</h2><button id="import-captions">Import SRT / VTT</button><button id="add-text">＋ Add text</button></div><div id="text-list"></div><p id="no-text" class="hint">No captions added.</p></section>
+<section class="effects-panel panel"><div class="panel-heading"><h2>Movie effects</h2><span class="hint">Whole timeline</span></div><div id="global-effects"></div><p class="hint">Clip effects apply first, then the movie look. Render preview to see grain, VHS and vignette.</p></section><section class="overlays-panel panel"><div class="panel-heading"><h2>Picture & video overlays</h2></div><div class="add-actions"><button id="add-overlay">＋ Add overlay</button><button id="paste-overlay">Paste path</button></div><div id="graphic-shelf" class="graphic-shelf" hidden>
+  <div class="graphic-shelf-controls">
+    <label>Stock graphic<select id="graphic-preset"></select></label>
+    <label>Place at<select id="graphic-placement">
+      <option value="preset">Preset timing</option>
+      <option value="clip">Selected clip start</option>
+      <option id="graphic-place-playhead" value="playhead">Soundtrack playhead</option>
+    </select></label>
+    <button id="add-graphic">Add graphic</button>
+  </div>
+  <p id="graphic-status" class="hint" role="status"></p>
+</div>
+<div id="overlay-list"></div><p class="hint">Videos loop silently. For a person cutout, add the original video and create or attach a mask.</p></section><section class="export panel"><div class="panel-heading"><h2>Your movie</h2><span class="hint">Export settings</span></div><div class="export-grid"><label>Frame size<select id="canvas-size"></select></label><label>Frame rate<select id="canvas-fps"><option>24</option><option>25</option><option selected>30</option><option>60</option></select></label><label>Format<select id="export-format"></select></label><label>Quality<select id="export-quality"><option value="18">High</option><option value="20" selected>Balanced</option><option value="26">Smaller file</option></select></label><label class="wide">Export folder<div class="input-action"><input id="export-folder"><button id="choose-folder" aria-label="Choose export folder">Browse</button></div></label><label>Filename<input id="export-name" value="my-movie.mp4"></label><label>Video codec<select id="export-codec"><option value="h264">H.264 · compatible</option><option value="h265">H.265 · smaller</option><option value="vp9">VP9 · WebM</option></select></label><label id="export-audio-setting">Audio bitrate<select id="export-audio-bitrate"><option value="96">96 kbps</option><option value="128">128 kbps</option><option value="160">160 kbps</option><option value="192" selected>192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label></div><label class="check"><input id="export-overwrite" type="checkbox"> Replace existing output (keep a backup)</label><div class="export-bottom"><p id="export-detail" class="hint">MP4 plays in most browsers, phones and video players.</p><button id="export-button" class="primary big">Export movie ↗</button></div></section>
+</section>
+<section id="converter" class="panel converter" hidden><div class="converter-intro"><h2>Convert, trim, resize.</h2><p>Pick a video. Set the format and size. Export a fresh copy.</p><button id="choose-convert" class="primary">Choose a video or audio file</button><button id="paste-convert">Paste a path</button><p id="convert-source" class="mono hint">No file selected</p></div><div class="convert-form"><div class="export-grid"><label>Export type<select id="convert-kind"><option value="convert">Video / GIF</option><option value="audio">Audio only</option></select></label><label>Format<select id="convert-format"></select></label><label>Start (seconds)<input id="convert-start" type="number" min="0" step="0.1" value="0"></label><label>End (seconds)<input id="convert-end" type="number" min="0" step="0.1" placeholder="Full length"></label><label>Frame size<select id="convert-size"><option value="original">Original size</option></select></label><label>Speed (×)<input id="convert-speed" type="number" min=".25" max="4" step="any" list="speed-presets" required value="1"></label><label>Video codec<select id="convert-codec"><option value="h264">H.264</option><option value="h265">H.265</option><option value="vp9">VP9</option></select></label><label>Quality<select id="convert-quality"><option value="18">High</option><option value="20" selected>Balanced</option><option value="26">Smaller file</option></select></label><label class="wide">Output file<input id="convert-output" placeholder="C:\Videos\converted.mp4"></label></div><details><summary>Effects & color</summary><div id="convert-effects"></div></details><label class="check"><input id="convert-mute" type="checkbox"> Remove audio</label><label class="check"><input id="convert-overwrite" type="checkbox"> Replace existing output (keep a backup)</label><button id="convert-button" class="primary big">Convert file ↗</button><p class="hint">Trim times refer to the source. Audio exports use these trim times; speed, frame size, video codec and mute apply to video exports.</p></div></section>
+<section id="job-panel" class="job-panel" hidden aria-live="polite"><div class="job-top"><strong id="job-title">Rendering</strong><span id="job-percent">0%</span><button id="cancel-job">Cancel</button></div><progress id="job-progress" max="1" value="0"></progress><p id="job-message"></p><div id="job-result"></div></section>
+<div id="notice" class="notice" hidden role="status"></div>
+<footer>Video Tools <span>1.3</span> · Powered by FFmpeg <span class="footer-right">No uploads. No account. No subscription.</span></footer>
+</main>
+<dialog id="path-dialog"><form method="dialog"><div class="panel-heading"><h2 id="dialog-title">Add local files</h2><button value="cancel" aria-label="Close dialog" class="quiet">×</button></div><p id="dialog-description" class="hint"></p><label><span id="dialog-input-label">Path</span><textarea id="dialog-paths" rows="5" placeholder="One full path per line"></textarea></label><label id="caption-style-field" hidden>Caption style<select id="caption-style"><option value="">Default</option><option value="storybook">Storybook</option><option value="storybook-reading">Storybook large</option><option value="short-bold">Short video</option><option value="pixel">Pixel</option></select></label><p id="dialog-error" class="error" role="alert"></p><div class="dialog-buttons"><button value="cancel">Cancel</button><button id="dialog-submit" type="button" class="primary">Continue</button></div></form></dialog>
+<dialog id="help-dialog"><div class="panel-heading"><h2>CLI guide</h2><button id="close-help" class="quiet" aria-label="Close CLI guide">×</button></div><p>The CLI and editor use the same render engine. Run these from any folder after setup.</p><pre>vt doctor --print-json
+vt convert input.mov --format mp4 --height 480
+vt convert input.mp4 --start 2 --end 8 -o clip.mp4
+vt project photo1.jpg photo2.jpg --text "Hello 💔"
+vt render project.json -o movie.mp4 --print-json
+vt audio movie.mp4 -o soundtrack.mp3
+vt transitions --print-json
+vt gui</pre><p class="hint">Use <code>vt COMMAND --help</code> for options. See AI_USAGE.md and README.md in the program folder for the JSON project format and batch conversion.</p></dialog>
+<datalist id="speed-presets"><option value="0.25"><option value="0.5"><option value="1"><option value="1.5"><option value="2"><option value="4"></datalist>
+</body></html>
