@@ -1,6 +1,6 @@
-# Video Tools handoff
+# Cutgrain handoff
 
-The supported desktop entry points are `Open Video Tools.cmd`, the installed `.local/desktop/video-tools.exe`, and `vt gui`. `vt gui --no-open` and explicit loopback port settings remain available for headless and development callers. `bin/vt.cmd` retains its existing interpreter and caller-relative CLI outputs. Build Windows desktop with `Setup Desktop.cmd` after installing the CLI requirements.
+The supported desktop entry points are `Open Cutgrain.cmd`, the installed `.local/desktop/cutgrain.exe`, and `vt gui`. `vt gui --no-open` and explicit loopback port settings remain available for headless and development callers. `bin/vt.cmd` retains its existing interpreter and caller-relative CLI outputs. Build Windows desktop with `Setup Desktop.cmd` after installing the CLI requirements.
 
 ## Rust editing core
 
@@ -12,6 +12,10 @@ The Rust crate lives in rust/. Run `scripts/setup-rust-core.ps1` on Windows afte
 - `VT_RUST_CORE_DISABLE=1` uses the Python reference paths for differential testing and rollback. Validate feature parity before extending the install path.
 
 Run `cargo test --locked --manifest-path rust/Cargo.toml`, then run `rust/tests/compare_runtime.py` with a fresh scratch directory and the release `vt.exe`. Python remains a test oracle for formats and command behavior. Run the existing media suite with the candidate DLL enabled and use the desktop job API fixture to cover commands across both runtimes. Source switching and decoder setup dominated our representative timeline seek measurements. The WebView interface is in use pending a targeted preview optimization.
+
+## Timeline and effect recipes
+
+FilmCraft's typed trim commands and EffectCraft's editable presets informed the Cutgrain features. [FilmCraft trim engine](https://github.com/storytold/filmcraft/blob/23989089a960357861c916288e56ab96a2f21e93/crates/engine/src/trim.rs) and [EffectCraft draft preview](https://github.com/storytold/effectcraft/blob/d4b2392f40ff6a2f254d04b41ed9b50eb31bed3d/crates/ui-egui/src/panels/live_preview.rs) Both Cutgrain routes call `rust/src/project/plans.rs` for `roll_cut` and `set_effects`. The shared web editor submits an authenticated draft to `/api/edit-draft`, applies the accepted scope in memory, and saves through the existing portable manifest writer. The CLI continues to inspect, validate and publish with hash guards. Built-in recipes come from `video_tools/effect_templates.json`. Existing clip controls remain the direct way to set look, speed, transitions and timed accents.
 
 ## Architecture
 

@@ -67,7 +67,7 @@ def main():
                 raise ValueError("manifest is over 8 MiB")
             doc = json.loads(path.read_text(encoding="utf-8-sig"))
             if not isinstance(doc, dict) or not isinstance(doc.get("clips"), list):
-                raise ValueError("not a Video Tools project object")
+                raise ValueError("not a Cutgrain project object")
             used = project_features(doc)
             features.update(used)
             collected.append({

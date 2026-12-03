@@ -1,6 +1,6 @@
 # Animated maps
 
-Video Tools renders offline globe shots for documentaries and explainers. A map recipe describes the geography, camera, and chapter timing. Export a still for review or an MP4 for the regular Video Tools editor.
+Cutgrain renders offline globe shots for documentaries and explainers. A map recipe describes the geography, camera, and chapter timing. Export a still for review or an MP4 for the regular Cutgrain editor.
 
 ## Approach
 
@@ -57,7 +57,7 @@ All paths resolve against the recipe folder. Coordinates are WGS84 `[longitude, 
 1. Establish which dates and places carry the story. Record the source and historical meaning of each layer, including distinctions between campaigns, direct control, tributaries, and approximate influence.
 2. Reuse the offline basemap, choose a focal point per shot, and keep important labels away from the title area. Keyframe the camera and make fills and route timing explicit.
 3. Render a still at the start and end of each shot. Render a short range across major state or camera changes. Confirm the same moment matches between still and range.
-4. Render the complete sequence, probe duration and audio, and inspect key frames and transitions. Use the MP4 as a clip in a regular Video Tools project if it needs additional narration, footage, or assembly.
+4. Render the complete sequence, probe duration and audio, and inspect key frames and transitions. Use the MP4 as a clip in a regular Cutgrain project if it needs additional narration, footage, or assembly.
 
 `frontier` advances a contour through changed ground based on its distance to the old and new boundaries. Shared territory remains filled. The outline follows the current contour, and outgoing edges retreat across lost areas. The intermediate geometry is an illustration, with exact authored snapshots at the endpoints.
 

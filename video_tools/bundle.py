@@ -49,7 +49,7 @@ def save_bundle(raw, folder, base=None, overwrite=False):
     saved = write_manifest(p, manifest, folder, overwrite)
     overview = folder / "PROJECT.md"
     if not overview.exists():
-        overview.write_text("# Video project\n\nEdit `project.json` or open it in Video Tools. All timing and effects live in that file.\n\n- `assets/`: copied media; originals are preserved.\n- `exports/`: finished movies.\n- `project.json`: portable, readable timeline.\n\nRender from any folder with `vt render <path-to-project.json> --print-json`.\n", encoding="utf-8")
+        overview.write_text("# Video project\n\nEdit `project.json` or open it in Cutgrain. All timing and effects live in that file.\n\n- `assets/`: copied media; originals are preserved.\n- `exports/`: finished movies.\n- `project.json`: portable, readable timeline.\n\nRender from any folder with `vt render <path-to-project.json> --print-json`.\n", encoding="utf-8")
     return {**saved, "folder": str(folder)}
 
 

@@ -1,0 +1,14 @@
+{
+  "silver-print": {
+    "label": "Silver print",
+    "effects": {"preset": "mono", "contrast": 1.14, "grain": 5, "vignette": 0.16}
+  },
+  "warm-bloom": {
+    "label": "Warm bloom",
+    "effects": {"preset": "halation", "gamma": 1.04, "saturation": 0.92, "grain": 3}
+  },
+  "chromatic-hit": {
+    "label": "Chromatic hit",
+    "effects": {"contrast": 1.06, "accents": [{"type": "rgb-pulse", "start": 0, "duration": 0.2, "strength": 0.78}]}
+  }
+}

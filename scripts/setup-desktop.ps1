@@ -28,7 +28,7 @@ if (!(Test-Path -LiteralPath $PythonPath -PathType Leaf)) {
 }
 $PythonPath = (Resolve-Path -LiteralPath $PythonPath).Path
 & $PythonPath -B -c "import sys, PIL; assert sys.version_info[:2] == (3, 12); assert 'windowsapps' not in sys._base_executable.lower(), 'Use regular CPython 3.12. The Store build cannot be attached to a Windows Job.'"
-if ($LASTEXITCODE -ne 0) { throw 'The Windows editor needs regular CPython 3.12 with Video Tools dependencies.' }
+if ($LASTEXITCODE -ne 0) { throw 'The Windows editor needs regular CPython 3.12 with Cutgrain dependencies.' }
 $buildArgs = @('build', '--locked', '--release', '--jobs', '3', '--target-dir', $buildPath)
 if ($Offline) { $buildArgs += '--offline' }
 Push-Location -LiteralPath $desktop
@@ -37,7 +37,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Cargo build failed with exit code $LASTEXITCODE." }
     New-Item -ItemType Directory -Force -Path $output | Out-Null
     $releaseFolder = Join-Path $buildPath 'release'
-    $binary = Join-Path $releaseFolder 'video-tools.exe'
+    $binary = Join-Path $releaseFolder 'cutgrain.exe'
     $binaryReader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead($binary))
     try {
         $null = $binaryReader.BaseStream.Seek(60, [System.IO.SeekOrigin]::Begin)
@@ -66,7 +66,7 @@ try {
     }
     Copy-Item -LiteralPath $binary -Destination $output -ErrorAction Stop
     [System.IO.File]::WriteAllText((Join-Path $output 'python-path.txt'), $PythonPath)
-    Write-Host "Installed $output\video-tools.exe"
+    Write-Host "Installed $output\cutgrain.exe"
 } finally {
     Pop-Location
 }

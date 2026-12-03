@@ -168,7 +168,7 @@ pub fn save_bundle(raw: &Value, folder: &Path, base: &Path, overwrite: bool) -> 
     let mut result = project::plans::write_manifest(&recipe, &manifest, &folder, overwrite)?;
     match OpenOptions::new().write(true).create_new(true).open(folder.join("PROJECT.md")) {
         Ok(mut overview) => overview.write_all(
-            b"# Video project\n\nEdit project.json or open it in Video Tools.\n\n- assets/: copied media; originals are preserved.\n- exports/: finished movies.\n- project.json: portable timeline.\n"
+            b"# Video project\n\nEdit project.json or open it in Cutgrain.\n\n- assets/: copied media; originals are preserved.\n- exports/: finished movies.\n- project.json: portable timeline.\n"
         )?,
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
         Err(error) => return Err(error.into()),

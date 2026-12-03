@@ -194,12 +194,12 @@ impl Backend {
         let engine = local
             .parent()
             .and_then(Path::parent)
-            .context("Video Tools project folder is missing")?;
+            .context("Cutgrain project folder is missing")?;
         let root = engine.join("desktop");
         let bootstrap = root.join("desktop_runtime/bootstrap.py");
         ensure!(
             bootstrap.is_file() && engine.join("vt.py").is_file(),
-            "Use the Video Tools executable installed by Setup Desktop.cmd."
+            "Use the Cutgrain executable installed by Setup Desktop.cmd."
         );
         let python = if let Some(value) = std::env::var_os("VT_DESKTOP_PYTHON") {
             PathBuf::from(value)
@@ -250,7 +250,7 @@ impl Backend {
         let job = ProcessJob::new()?;
         let mut child = command
             .spawn()
-            .context("Start the local Video Tools engine")?;
+            .context("Start the local Cutgrain engine")?;
         if let Err(error) = job.attach(&child).and_then(|_| resume_owned_child(&child)) {
             let _ = child.kill();
             let _ = child.wait();
@@ -360,7 +360,7 @@ impl Desktop {
         let icon = Icon::from_rgba(icon.into_raw(), width, height)?;
         let window = event_loop.create_window(
             Window::default_attributes()
-                .with_title("Video Tools")
+                .with_title("Cutgrain")
                 .with_active(self.review_port.is_none())
                 .with_inner_size(LogicalSize::new(1360., 820.))
                 .with_min_inner_size(LogicalSize::new(784., 560.))

@@ -84,6 +84,13 @@ def edit_project(raw, plan, base):
     operations = plan.get("operations")
     if not isinstance(operations, list) or not 1 <= len(operations) <= 64:
         raise ValueError("An edit plan needs 1 to 64 operations")
+    if any(isinstance(op, dict) and op.get("op") in ("roll_cut", "set_effects") for op in operations):
+        from . import rust_core
+
+        edited = rust_core.call("edit_project", project=raw, plan=plan, base=str(base))
+        if rust_core.legacy_needed(edited):
+            raise ValueError("Install the Cutgrain Rust core to roll cuts or apply effect templates")
+        return edited["project"], edited["operations"]
     project = validate(raw, base)
     targets = []
     for step, operation in enumerate(operations, 1):
@@ -162,7 +169,10 @@ def _apply_locked(source, plan, target, in_place, overwrite, dry_run):
     after = inspect_timeline(project)
     for accepted_operation in accepted:
         operation_target = accepted_operation["target"]
-        collection, index = operation_target["collection"], operation_target["index"] - 1
+        collection = operation_target["collection"]
+        if collection == "movie":
+            continue
+        index = operation_target["index"] - 1
         for name, timeline in (("before_span", before), ("after_span", after)):
             items = timeline[collection]
             accepted_operation[name] = ({key: items[index][key] for key in

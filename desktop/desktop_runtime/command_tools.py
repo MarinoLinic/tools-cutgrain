@@ -1,4 +1,4 @@
-"""Expose the Video Tools argument parser as typed desktop command forms."""
+"""Expose the Cutgrain argument parser as typed desktop command forms."""
 
 import argparse
 from inspect import getclosurevars

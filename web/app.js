@@ -11,6 +11,7 @@ let addingGraphic = false;
 let assetPreviewMarkup = '';
 let previewedVideo = null;
 let previewedSourceStart = 0;
+let editDraftPending = false;
 const rhythm = {key: '', pending: '', result: null, audit: null, encoded: null, previousEncoded: null, pendingEncoded: null,
   cue: null, at: 0, hit: null, windowStart: 0, cut: null, raf: 0, followVideo: false};
 const rhythmLimit = 600;
@@ -86,6 +87,7 @@ function renderSummary() {
   renderRhythm();
   renderGraphicShelf();
   refreshTimedEffectControls();
+  updateSharedEdits();
 }
 function renderMedia() {
   $('media-list').innerHTML = clips.map((c, i) => `<button class="media-card ${i === selected ? 'selected' : ''}" data-select="${i}" aria-label="Select clip ${i+1}: ${esc(c.name)}" aria-pressed="${i === selected}">${c.image ? `<img src="${mediaURL(c.id)}" alt="" loading="lazy">` : `<video src="${mediaURL(c.id)}" preload="metadata" muted></video>`}<span><strong>${esc(c.name)}</strong><small>${String(i+1).padStart(2,'0')} · ${c.duration.toFixed(2)}s · ${c.image ? 'PHOTO' : 'VIDEO'}</small></span></button>`).join('');
@@ -103,11 +105,192 @@ function renderTimeline() {
 function selectClip(i) {
   selected = i;
   $('rhythm-alignment-feedback').textContent = '';
+  editStatus('cut-status');
   transitionMessage();
   renderMedia();
   renderInspector();
   renderPreview();
 }
+function editStatus(id, message = '', error = false) {
+  const status = $(id);
+  status.textContent = message;
+  status.hidden = !message;
+  status.classList.toggle('error', error);
+}
+
+function updateSharedEdits() {
+  if (!config.shared_edits) return;
+  const hasCut = selected >= 0 && selected + 1 < clips.length;
+  $('cut-trim').hidden = !hasCut;
+  if (hasCut) {
+    $('cut-label').textContent = (selected + 1) + '. ' + clips[selected].name + ' \u2192 ' + (selected + 2) + '. ' + clips[selected + 1].name;
+    $('cut-frame').textContent = 'f' + clipFrames(clipTime(selected + 1));
+  }
+  $('cut-earlier').disabled = $('cut-later').disabled = !hasCut || editDraftPending;
+  $('cut-review').disabled = !hasCut || !!currentJob || editDraftPending;
+  const hasTarget = !!clips.length && ($('recipe-scope').value === 'movie' || !!clips[selected]);
+  $('recipe-current').disabled = $('recipe-apply').disabled = !hasTarget || editDraftPending;
+  $('recipe-preview').disabled = !hasTarget || !!currentJob || editDraftPending;
+}
+
+async function requestEditDraft(operation) {
+  const expected = revision;
+  const result = await api('edit-draft', {project: project(), operation});
+  if (revision !== expected) throw new Error('The project changed while checking this edit. Try again.');
+  return result.project;
+}
+
+async function commitRoll(index, deltaFrames) {
+  if (!clips[index + 1]) throw new Error('Select an outgoing clip with a clip after it.');
+  const accepted = await requestEditDraft({
+    op: 'roll_cut', target: {collection: 'clips', index: index + 1}, delta_frames: deltaFrames
+  });
+  for (const i of [index, index + 1]) {
+    const {duration, start, keyframes, effects: editedEffects} = accepted.clips[i];
+    Object.assign(clips[i], {duration, start, keyframes, effects: editedEffects});
+  }
+  changed();
+  renderMedia();
+  renderInspector();
+}
+
+function previewEditWindow(raw, startFrame, endFrame, draft = false) {
+  const end = Math.min(clipFrames(total()), endFrame);
+  return startJob({kind: 'preview', project: raw, start: Math.max(0, startFrame) / canvas.fps,
+    end: end / canvas.fps, draft}, true);
+}
+
+function initSharedEdits() {
+  if (!config.shared_edits) return;
+  $('effect-recipes').hidden = false;
+  const templates = config.effect_templates;
+  const recipe = $('recipe-json');
+  const scope = $('recipe-scope');
+  const template = $('recipe-template');
+  const visualFields = [
+    ['preset', $('recipe-look')], ['grain', $('recipe-grain')],
+    ['contrast', $('recipe-contrast')], ['saturation', $('recipe-saturation')]
+  ];
+  for (const [key, label] of Object.entries(config.effects)) $('recipe-look').add(new Option(label, key));
+  const syncFields = value => {
+    for (const [key, input] of visualFields) input.value = value[key] ?? '';
+  };
+  const loadRecipe = value => {
+    recipe.value = JSON.stringify(value, null, 2);
+    syncFields(value);
+    editStatus('recipe-status');
+  };
+  const readRecipe = () => {
+    try {
+      const value = JSON.parse(recipe.value);
+      if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error();
+      return value;
+    } catch {
+      throw new Error('Enter a JSON object with effect settings.');
+    }
+  };
+  const action = (id, status, callback) => {
+    $(id).onclick = async () => {
+      if (editDraftPending) return;
+      editDraftPending = true;
+      editStatus(status);
+      updateSharedEdits();
+      try { await callback(); }
+      catch (error) { editStatus(status, error.message, true); }
+      finally { editDraftPending = false; updateSharedEdits(); }
+    };
+  };
+  for (const [id, delta] of [['cut-earlier', -1], ['cut-later', 1]]) {
+    action(id, 'cut-status', async () => {
+      const index = selected;
+      await commitRoll(index, delta);
+      if (selected === index) editStatus('cut-status', 'Cut moved to frame ' + clipFrames(clipTime(index + 1)) + '.');
+    });
+  }
+  action('cut-review', 'cut-status', () => {
+    const start = clipFrames(clipTime(selected + 1));
+    const overlap = clipFrames(outgoing(clips[selected], selected));
+    return previewEditWindow(project(), start - 6, start + overlap + 6);
+  });
+  for (const [key, entry] of Object.entries(templates)) template.add(new Option(entry.label, key));
+  const setCustom = () => { template.value = ''; editStatus('recipe-status'); };
+  template.onchange = () => { if (template.value) loadRecipe(templates[template.value].effects); };
+  scope.onchange = () => { editStatus('recipe-status'); updateSharedEdits(); };
+  recipe.oninput = () => {
+    setCustom();
+    try { syncFields(readRecipe()); } catch { /* Allow incomplete JSON during typing. */ }
+  };
+  for (const [key, input] of visualFields) {
+    input.onchange = () => {
+      try {
+        const value = readRecipe();
+        if (!input.checkValidity()) throw new Error(input.validationMessage);
+        if (!input.value) delete value[key];
+        else value[key] = input.type === 'number' ? input.valueAsNumber : input.value;
+        setCustom();
+        loadRecipe(value);
+      } catch (error) { editStatus('recipe-status', error.message, true); }
+    };
+  }
+  $('recipe-current').onclick = () => {
+    setCustom();
+    loadRecipe((scope.value === 'movie' ? effects : clips[selected]?.effects) || {});
+  };
+  $('recipe-file').onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      if (file.size > 65536) throw new Error('Choose an effect recipe under 64 KiB.');
+      const value = JSON.parse(await file.text());
+      if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Choose a JSON object with effect settings.');
+      setCustom();
+      loadRecipe(value);
+    } catch (error) { editStatus('recipe-status', error.message, true); }
+    finally { event.target.value = ''; }
+  };
+  $('recipe-download').onclick = () => {
+    try {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(readRecipe(), null, 2) + '\n'], {type: 'application/json'}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = (template.value || 'cutgrain-effects') + '.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { editStatus('recipe-status', error.message, true); }
+  };
+  for (const [id, preview] of [['recipe-apply', false], ['recipe-preview', true]]) {
+    action(id, 'recipe-status', async () => {
+      const clip = selected;
+      const isMovie = scope.value === 'movie';
+      const target = isMovie ? {collection: 'movie'} : {collection: 'clips', index: clip + 1};
+      const patch = readRecipe();
+      const accepted = await requestEditDraft({op: 'set_effects', target, effects: patch});
+      if (preview) {
+        const first = isMovie ? 0 : clipFrames(clipTime(clip));
+        const last = isMovie ? clipFrames(total()) : first + clipFrames(clips[clip].duration);
+        const acceptedEffects = isMovie ? accepted.effects : accepted.clips[clip].effects;
+        const accent = patch.accents?.length ? acceptedEffects.accents[0] : null;
+        const focus = first + (accent ? clipFrames(Number(accent.start)) : 0);
+        const span = clipFrames(Math.max(3, accent ? Number(accent.duration || 0) + .5 : 3));
+        await previewEditWindow(accepted, Math.max(first, focus - 6), Math.min(last, focus + span), true);
+        editStatus('recipe-status', 'Draft preview requested.');
+        return;
+      }
+      if (isMovie) {
+        effects = accepted.effects;
+        renderEffectControls('global-effects', effects);
+      } else {
+        clips[clip].effects = accepted.clips[clip].effects;
+        renderInspector();
+      }
+      changed();
+      editStatus('recipe-status', 'Recipe applied. Save the project to keep it.');
+    });
+  }
+  loadRecipe({});
+  updateSharedEdits();
+}
+
 function updateReviewControls() {
   const hasMarker = $('marker-select').value !== '';
   $('add-marker').disabled = !clips.length || hasMarker || markers.length >= 128;
@@ -600,6 +783,11 @@ async function alignRhythmBoundary() {
   const frame = rhythmFrame();
   const shift = frame - boundary.frame;
   if (!shift) return;
+  if (config.shared_edits) {
+    await commitRoll(index, shift);
+    $('rhythm-alignment-feedback').textContent = 'Aligned to ' + time(frame / fps) + '.';
+    return;
+  }
   const current = project(), freshRevision = revision;
   const first = clips[index], second = clips[index + 1];
   const frames1 = Math.max(1, clipFrames(first.duration)) + shift;
@@ -1224,6 +1412,7 @@ async function startJob(data, preview=false) {
         $('preview-label').textContent=r.selection
           ? `${time(r.selection.start)} – ${time(r.selection.end)}`
           : preview?'Rendered preview':'Exported movie';
+        if (data.draft) $('preview-label').prepend('Effect draft \u00b7 ');
         $('player').playbackRate=1;$('player').volume=1;
         if(data.kind==='preview') $('preview-frame').scrollIntoView({block:'center'});
       } else if(data.kind==='render'&&ext==='gif') {
@@ -1344,10 +1533,11 @@ function selectTransition() {
   transitionMessage(message);
 }
 async function init() {
-  if(!token) {notice('This window needs a session link. Open Video Tools.cmd or run vt gui.',true);return;}
+  if(!token) {notice('This window needs a session link. Open Cutgrain.cmd or run vt gui.',true);return;}
   config=await api('config');
   $('load-example').hidden = !config.example_available;
   initTimelineReview();
+  initSharedEdits();
   initRhythm();
   resetTimelineReview();
   const player = $('player');
@@ -1461,7 +1651,7 @@ async function init() {
     await startJob(data);
   });
   act('help',()=>{$('help-dialog').showModal();});act('close-help',()=>{$('help-dialog').close();});
-  act('quit',async()=>{if(currentJob&&!confirm('Cancel the running export and close Video Tools?'))return;if(dirty&&!confirm('Close Video Tools with unsaved project edits?'))return;await api('shutdown',{});dirty=false;notice('Video Tools is closed. You can close this tab.');});
+  act('quit',async()=>{if(currentJob&&!confirm('Cancel the running export and close Cutgrain?'))return;if(dirty&&!confirm('Close Cutgrain with unsaved project edits?'))return;await api('shutdown',{});dirty=false;notice('Cutgrain is closed. You can close this tab.');});
   document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();$('save-project').click();}if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();$('open-project').click();}});
   window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
   new ResizeObserver(renderPreview).observe($('stage'));

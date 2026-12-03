@@ -13,7 +13,7 @@
 
   window.VideoToolsDesktop = {
     request(path, body) {
-      if (!path.startsWith('/api/')) throw new Error('Choose a local Video Tools API route.');
+      if (!path.startsWith('/api/')) throw new Error('Choose a local Cutgrain API route.');
       return api(path.slice('/api/'.length), body);
     },
     currentProject: () => projectPath,
@@ -29,9 +29,9 @@
     },
     close() {
       if (window.VideoToolsRecipe && !window.VideoToolsRecipe.confirmDiscard()) return true;
-      if (activeTool && !confirm('Cancel the running tool and close Video Tools?')) return true;
-      if (currentJob && !confirm('Cancel the running export and close Video Tools?')) return true;
-      if (dirty && !confirm('Close Video Tools with unsaved project edits?')) return true;
+      if (activeTool && !confirm('Cancel the running tool and close Cutgrain?')) return true;
+      if (currentJob && !confirm('Cancel the running export and close Cutgrain?')) return true;
+      if (dirty && !confirm('Close Cutgrain with unsaved project edits?')) return true;
       api('shutdown', {}).then(() => { dirty = false; }).catch(error => notice(error.message, true));
       return true;
     },
@@ -126,6 +126,8 @@
     ['Clip', 'Speed & timing', '#clip-speed', null, {clip: true, keywords: 'velocity playback rate retime'}],
     ['Clip', 'Transitions', '#clip-transition', null, {clip: true}],
     ['Clip', 'Voice & fades', '#clip-audio-preset', null, {clip: true}],
+    ['Timeline', 'Roll cut', '#cut-trim', '#cut-review', {clip: true, keywords: 'trim boundary one frame'}],
+    ['Movie', 'Effect recipes', '#effect-recipes', '#recipe-template', {keywords: 'editable template manual preset JSON'}],
     ['Movie', 'Color & looks', '#global-effects', '[data-fx=preset]'],
     ['Movie', 'Timed effects', '#global-effects .timed-effects', '[data-accent-preset]'],
     ['Converter', 'Converter effects', '#convert-effects', '[data-fx=preset]', {converter: true}],
@@ -513,7 +515,7 @@
       return;
     }
     if (event.target.closest('#quit') && activeTool) {
-      if (!confirm('Cancel the running tool and close Video Tools?')) {
+      if (!confirm('Cancel the running tool and close Cutgrain?')) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }

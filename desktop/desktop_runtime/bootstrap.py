@@ -1,4 +1,4 @@
-"""Run a private copy of the full Video Tools editor inside the Rust desktop window."""
+"""Run a private copy of the full Cutgrain editor inside the Rust desktop window."""
 import argparse
 import copy
 from http.server import ThreadingHTTPServer
@@ -29,7 +29,7 @@ class ToolJobs:
         args = self.catalog.argv(data)
         with self.state.lock:
             if self.closing:
-                raise ValueError("Video Tools is closing.")
+                raise ValueError("Cutgrain is closing.")
             if self.busy() or any(job["status"] in ("queued", "running") for job in self.state.jobs.values()):
                 raise ValueError("A render or tool is running. Finish or cancel it first.")
             if len(self.items) >= 30:
@@ -103,7 +103,7 @@ class ToolJobs:
             status = "complete" if proc.returncode == 0 else "failed"
             if proc.returncode == 130:
                 status = "cancelled"
-            error = "" if status != "failed" else f"Video Tools exited with status {proc.returncode}."
+            error = "" if status != "failed" else f"Cutgrain exited with status {proc.returncode}."
             self.update(key, status=status, report=report, error=error, stderr=diagnostics)
         except Exception as error:
             message = str(error)
@@ -278,7 +278,7 @@ def main():
     def editor_job(data):
         with state.lock:
             if tools.closing:
-                raise ValueError("Video Tools is closing.")
+                raise ValueError("Cutgrain is closing.")
             if tools.busy():
                 raise ValueError("A tool is running. Finish or cancel it first.")
             existing_jobs = set(state.jobs)

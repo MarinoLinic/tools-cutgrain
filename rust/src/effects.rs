@@ -20,6 +20,11 @@ pub fn effect_catalog() -> Value {
         "screen-print":"Ink halftone","phosphor":"Phosphor monitor","halation":"Warm halation"})
 }
 
+pub fn effect_templates() -> Value {
+    serde_json::from_str(include_str!("../../video_tools/effect_templates.json"))
+        .expect("built-in effect templates are valid JSON")
+}
+
 pub fn timed_effect_catalog() -> Value {
     timed::catalog()
 }

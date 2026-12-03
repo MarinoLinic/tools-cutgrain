@@ -44,7 +44,7 @@ fn main() {
             .is_some_and(|arg| arg == "--review-full" || arg == "--review-baseline");
         if !automated {
             let message: Vec<u16> = message.encode_utf16().chain([0]).collect();
-            let title: Vec<u16> = "Video Tools".encode_utf16().chain([0]).collect();
+            let title: Vec<u16> = "Cutgrain".encode_utf16().chain([0]).collect();
             unsafe {
                 MessageBoxW(
                     std::ptr::null_mut(),
@@ -60,6 +60,6 @@ fn main() {
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("The desktop app requires Windows. Use the Video Tools CLI on this platform.");
+    eprintln!("The desktop app requires Windows. Use the Cutgrain CLI on this platform.");
     std::process::exit(1);
 }

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Video Tools</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cutgrain</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
 <body>
-<header class="topbar"><div class="brand" aria-label="Video Tools"><span class="mark">▶</span><span>Video Tools</span></div><span class="local"><i></i> On your computer</span><button id="help" class="quiet">CLI guide</button><button id="quit" class="quiet">Quit</button></header>
+<header class="topbar"><div class="brand" aria-label="Cutgrain"><span class="mark">▶</span><span>Cutgrain</span></div><span class="local"><i></i> On your computer</span><button id="help" class="quiet">CLI guide</button><button id="quit" class="quiet">Quit</button></header>
 <main>
 <div class="heading"><div><h1>Video editor</h1></div><div class="project-actions"><button id="open-project">Open project</button><button id="save-project">Save project</button><button id="new-project" class="quiet">New</button></div></div>
 <nav class="tabs" aria-label="Workspace"><button id="edit-tab" class="tab active" aria-selected="true">Editor</button><button id="convert-tab" class="tab" aria-selected="false">Converter</button><span id="summary">Start with a photo or video</span></nav>
@@ -45,7 +45,18 @@
 <section class="timeline panel">
   <div class="panel-heading"><h2>Timeline</h2><span id="timeline-duration" class="mono">00:00.00</span></div>
   <div id="timeline-track" class="timeline-track"></div>
-  <p class="hint timeline-note">Transitions overlap neighboring clips. Use Earlier / Later to change the order.</p>
+  <div id="cut-trim" class="cut-trim" hidden>
+    <div class="cut-trim-label">
+      <strong>Roll cut <span id="cut-frame" class="mono"></span></strong>
+      <span id="cut-label" class="hint"></span>
+    </div>
+    <div class="cut-trim-actions">
+      <button id="cut-earlier" title="Move the boundary one frame earlier">&#8722;1 frame</button>
+      <button id="cut-later" title="Move the boundary one frame later">+1 frame</button>
+      <button id="cut-review">Review cut</button>
+    </div>
+    <p id="cut-status" class="hint edit-status" role="status" hidden></p>
+  </div>
   <details id="rhythm-review">
     <summary>Soundtrack rhythm</summary>
     <div class="rhythm-header">
@@ -192,9 +203,45 @@
     <p class="error" id="timeline-error" role="alert" hidden></p>
   </details>
 </section>
+<details id="effect-recipes" class="effect-recipes panel" hidden>
+  <summary>Effect recipes</summary>
+  <div class="recipe-layout">
+    <div class="recipe-fields">
+      <div class="recipe-pair">
+        <label>Apply to<select id="recipe-scope"><option value="clip">Selected clip</option><option value="movie">Whole movie</option></select></label>
+        <label>Starter template<select id="recipe-template"><option value="">Custom</option></select></label>
+      </div>
+      <div class="recipe-pair">
+        <label>Look<select id="recipe-look"><option value="">Keep current</option></select></label>
+        <label>Grain<input id="recipe-grain" type="number" min="0" max="40" step="any" placeholder="Keep current"></label>
+        <label>Contrast<input id="recipe-contrast" type="number" min=".1" max="3" step="any" placeholder="Keep current"></label>
+        <label>Saturation<input id="recipe-saturation" type="number" min="0" max="3" step="any" placeholder="Keep current"></label>
+      </div>
+      <div class="recipe-actions">
+        <button id="recipe-current">Use current effects</button>
+        <label class="recipe-import" for="recipe-file">Import JSON</label>
+        <input id="recipe-file" type="file" accept=".json,application/json">
+        <button id="recipe-download">Save JSON</button>
+      </div>
+    </div>
+    <div class="recipe-settings">
+      <label for="recipe-json">Editable effect settings</label>
+      <textarea id="recipe-json" rows="8" spellcheck="false" aria-describedby="recipe-note"></textarea>
+      <p id="recipe-note" class="hint">Only supplied settings change. An accents list replaces the existing list in this scope.</p>
+    </div>
+  </div>
+  <div class="recipe-footer">
+    <p id="recipe-status" class="hint edit-status" role="status" hidden></p>
+    <div class="recipe-actions">
+      <button id="recipe-preview">Preview draft</button>
+      <button id="recipe-apply" class="primary">Apply recipe</button>
+    </div>
+  </div>
+</details>
 <section class="sound panel"><div class="panel-heading"><h2>Soundtrack</h2><button id="add-music">＋ Add music</button></div><p id="no-music" class="hint">Keep the original sound, or add a music file.</p><div id="music-settings" hidden><div class="music-file"><span>♫</span><strong id="music-name"></strong><button id="remove-music" class="quiet" aria-label="Remove music">×</button></div><div class="two-fields"><label>Start in song<input id="music-start" type="number" min="0" step="0.1" value="0"></label><label>Volume<input id="music-volume" type="number" min="0" max="4" step="0.05" value="0.65"></label><label>Fade in (s)<input id="music-fade-in" type="number" min="0" step="0.1" value="0.15"></label><label>Fade out (s)<input id="music-fade-out" type="number" min="0" step="0.1" value="0.5"></label></div><label class="check"><input id="music-loop" type="checkbox" checked> Loop to fill the movie</label><label class="check"><input id="music-duck" type="checkbox"> Lower music during speech</label></div></section>
 <section class="annotations-panel panel"><div class="panel-heading"><h2>Object highlights</h2><button id="draw-outline">Draw outline</button></div><p id="drawing-hint" class="hint" hidden>Drag around the object in the preview, then release.</p><div id="annotation-list"></div></section><section class="audio-panel panel"><div class="panel-heading"><h2>Narration & sound effects</h2><button id="add-sound">Add sound</button></div><button id="paste-sound">Paste audio paths</button><div id="sound-list"></div></section><section class="titles panel"><div class="panel-heading"><h2>Words on screen</h2><button id="import-captions">Import SRT / VTT</button><button id="add-text">＋ Add text</button></div><div id="text-list"></div><p id="no-text" class="hint">No captions added.</p></section>
-<section class="effects-panel panel"><div class="panel-heading"><h2>Movie effects</h2><span class="hint">Whole timeline</span></div><div id="global-effects"></div><p class="hint">Clip effects apply first, then the movie look. Render preview to see grain, VHS and vignette.</p></section><section class="overlays-panel panel"><div class="panel-heading"><h2>Picture & video overlays</h2></div><div class="add-actions"><button id="add-overlay">＋ Add overlay</button><button id="paste-overlay">Paste path</button></div><div id="graphic-shelf" class="graphic-shelf" hidden>
+<section class="effects-panel panel"><div class="panel-heading"><h2>Movie effects</h2><span class="hint">Whole timeline</span></div><div id="global-effects"></div>
+</section><section class="overlays-panel panel"><div class="panel-heading"><h2>Picture & video overlays</h2></div><div class="add-actions"><button id="add-overlay">＋ Add overlay</button><button id="paste-overlay">Paste path</button></div><div id="graphic-shelf" class="graphic-shelf" hidden>
   <div class="graphic-shelf-controls">
     <label>Stock graphic<select id="graphic-preset"></select></label>
     <label>Place at<select id="graphic-placement">
@@ -211,7 +258,7 @@
 <section id="converter" class="panel converter" hidden><div class="converter-intro"><h2>Convert, trim, resize.</h2><p>Pick a video. Set the format and size. Export a fresh copy.</p><button id="choose-convert" class="primary">Choose a video or audio file</button><button id="paste-convert">Paste a path</button><p id="convert-source" class="mono hint">No file selected</p></div><div class="convert-form"><div class="export-grid"><label>Export type<select id="convert-kind"><option value="convert">Video / GIF</option><option value="audio">Audio only</option></select></label><label>Format<select id="convert-format"></select></label><label>Start (seconds)<input id="convert-start" type="number" min="0" step="0.1" value="0"></label><label>End (seconds)<input id="convert-end" type="number" min="0" step="0.1" placeholder="Full length"></label><label>Frame size<select id="convert-size"><option value="original">Original size</option></select></label><label>Speed (×)<input id="convert-speed" type="number" min=".25" max="4" step="any" list="speed-presets" required value="1"></label><label>Video codec<select id="convert-codec"><option value="h264">H.264</option><option value="h265">H.265</option><option value="vp9">VP9</option></select></label><label>Quality<select id="convert-quality"><option value="18">High</option><option value="20" selected>Balanced</option><option value="26">Smaller file</option></select></label><label class="wide">Output file<input id="convert-output" placeholder="C:\Videos\converted.mp4"></label></div><details><summary>Effects & color</summary><div id="convert-effects"></div></details><label class="check"><input id="convert-mute" type="checkbox"> Remove audio</label><label class="check"><input id="convert-overwrite" type="checkbox"> Replace existing output (keep a backup)</label><button id="convert-button" class="primary big">Convert file ↗</button><p class="hint">Trim times refer to the source. Audio exports use these trim times; speed, frame size, video codec and mute apply to video exports.</p></div></section>
 <section id="job-panel" class="job-panel" hidden aria-live="polite"><div class="job-top"><strong id="job-title">Rendering</strong><span id="job-percent">0%</span><button id="cancel-job">Cancel</button></div><progress id="job-progress" max="1" value="0"></progress><p id="job-message"></p><div id="job-result"></div></section>
 <div id="notice" class="notice" hidden role="status"></div>
-<footer>Video Tools <span>1.3</span> · Powered by FFmpeg <span class="footer-right">No uploads. No account. No subscription.</span></footer>
+<footer>Cutgrain <span>1.3</span> · Powered by FFmpeg <span class="footer-right">No uploads. No account. No subscription.</span></footer>
 </main>
 <dialog id="path-dialog"><form method="dialog"><div class="panel-heading"><h2 id="dialog-title">Add local files</h2><button value="cancel" aria-label="Close dialog" class="quiet">×</button></div><p id="dialog-description" class="hint"></p><label><span id="dialog-input-label">Path</span><textarea id="dialog-paths" rows="5" placeholder="One full path per line"></textarea></label><label id="caption-style-field" hidden>Caption style<select id="caption-style"><option value="">Default</option><option value="storybook">Storybook</option><option value="storybook-reading">Storybook large</option><option value="short-bold">Short video</option><option value="pixel">Pixel</option></select></label><p id="dialog-error" class="error" role="alert"></p><div class="dialog-buttons"><button value="cancel">Cancel</button><button id="dialog-submit" type="button" class="primary">Continue</button></div></form></dialog>
 <dialog id="help-dialog"><div class="panel-heading"><h2>CLI guide</h2><button id="close-help" class="quiet" aria-label="Close CLI guide">×</button></div><p>The CLI and editor use the same render engine. Run these from any folder after setup.</p><pre>vt doctor --print-json

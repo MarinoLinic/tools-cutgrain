@@ -160,7 +160,7 @@ async function saveCopy(page, folder) {
 
 async function main() {
   const scratch = path.resolve(process.argv[2]);
-  const exe = path.resolve(process.argv[3] || path.join(__dirname, '../../.local/desktop/video-tools.exe'));
+  const exe = path.resolve(process.argv[3] || path.join(__dirname, '../../.local/desktop/cutgrain.exe'));
   await fs.mkdir(scratch,{recursive:true});
   const fixture = await makeFixtures(scratch);
   const review = await startNative(exe, scratch, fixture);

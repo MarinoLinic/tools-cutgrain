@@ -18,7 +18,7 @@ if (Test-Path -LiteralPath 'C:\msys64\mingw64\bin') {
 $build = @('build', '--locked', '--release', '--jobs', '3', '--manifest-path', $manifest, '--target-dir', $TargetDirectory)
 if ($Offline) { $build += '--offline' }
 & cargo @build
-if ($LASTEXITCODE -ne 0) { throw 'Video Tools Rust core build failed.' }
+if ($LASTEXITCODE -ne 0) { throw 'Cutgrain Rust core build failed.' }
 
 New-Item -ItemType Directory -Force -Path $destination | Out-Null
 foreach ($file in @('vt_core.dll', 'vt.exe')) {
@@ -31,4 +31,4 @@ foreach ($file in @('vt_core.dll', 'vt.exe')) {
 }
 $commands = & (Join-Path $destination 'vt.exe') --native-commands
 if ($LASTEXITCODE -ne 0) { throw 'The installed Rust command could not start.' }
-Write-Host "Installed the Video Tools Rust core. Native commands: $commands"
+Write-Host "Installed the Cutgrain Rust core. Native commands: $commands"

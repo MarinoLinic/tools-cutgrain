@@ -1,4 +1,4 @@
-# Video Tools
+# Cutgrain
 
 Edit and convert local media in the Windows desktop app or from the terminal. The Rust host opens a native WebView2 window. The desktop and the `vt` CLI share a Rust project validator, effect builders, and the same JSON project format. FFmpeg processes media. A Python compatibility runtime provides the remaining workflows.
 
@@ -14,22 +14,26 @@ Install **regular CPython 3.12**, FFmpeg with FFprobe, Rust 1.95 or later with a
 ```powershell
 .\Setup.cmd -NoPath
 & '.\Setup Desktop.cmd'
-& '.\Open Video Tools.cmd'
+& '.\Open Cutgrain.cmd'
 ```
 
 With a preexisting Windows Store Python environment, keep the CLI environment and pass a regular Python environment with the project dependencies to `Setup Desktop.cmd -PythonPath PATH`. For a new environment, use `Setup.cmd -PythonPath PATH` before the desktop setup. Omit `-NoPath` to add the CLI wrapper directory to your user PATH. Desktop setup builds the native host and the Rust editing core. You can also build the Rust CLI and library with `powershell -File scripts/setup-rust-core.ps1`. Opening the editor does not build anything.
 
-Run `vt gui --project project.json` or `& '.\Open Video Tools.cmd' --project project.json` to open a saved edit. Use `python vt.py --help` for direct CLI access on a machine with the dependencies installed. The native host is Windows-only.
+Run `vt gui --project project.json` or `& '.\Open Cutgrain.cmd' --project project.json` to open a saved edit. Use `python vt.py --help` for direct CLI access on a machine with the dependencies installed. The native host is Windows-only.
 
 ## Edit and review
+
+**Roll cut** moves the boundary between the selected clip and the next one by one frame per press. The overall edit stays the same length and the next clip keeps its source out-point. **Review cut** renders the surrounding frames and sound. A move requires enough source footage and room for the existing transition and timed effects.
+
+Open **Effects / Effect recipes** for a starter such as Silver print, Warm bloom, or Chromatic hit. Adjust the settings, preview the draft, and apply it to the selected clip or the whole movie. Import or save the settings as JSON to reuse them. The same change is available through `vt apply`, and `vt effects --print-json` lists the templates. [CLI examples and effect fields](AI_USAGE.md#roll-cuts-and-effect-recipes)
 
 Select a clip. In the Inspector, enter a **Speed (×)** between 0.25 and 4 and choose a **Transition to next clip**. In **Effects**, search for a look, a timed effect, a transition, or **velocity** to jump to the playback rate. Pick a timed effect and click **Add effect**. Velocity-style edits use separate timeline clips with their own playback rates. Split the source into segments in the project recipe for distinct rates. Camera keyframes adjust crop and motion.
 
 Use **Render preview** to see timed effects and transitions with mixed audio. **Tools** exposes the CLI command forms and can load the currently saved project into a form. **Recipe** shows the JSON for advanced editing and copy-save.
 
-![Windows desktop editor with a synthetic project](docs/screenshots/desktop-editor.png)
+![Cutgrain timeline showing roll trim and a rendered crossfade preview](docs/screenshots/desktop-editor.png)
 
-![Effects search in the Windows editor](docs/screenshots/desktop-effects.png)
+![Cutgrain effect recipes with editable controls and JSON](docs/screenshots/desktop-effects.png)
 
 ## Terminal examples
 

@@ -48,7 +48,7 @@ def common(parser, output=True):
 
 def parser():
     root = argparse.ArgumentParser(prog="vt", description="Local video conversion and simple editing, for people and AI.")
-    root.add_argument("--version", action="version", version=f"Video Tools {__version__}")
+    root.add_argument("--version", action="version", version=f"Cutgrain {__version__}")
     sub = root.add_subparsers(dest="command", required=True)
     doctor = sub.add_parser("doctor", help="Check FFmpeg, FFprobe, fonts and runtime")
     common(doctor, False)
@@ -199,7 +199,7 @@ def parser():
     pack = sub.add_parser("pack", help="Save a portable project folder with copied assets and exports")
     pack.add_argument("project")
     common(pack)
-    gui = sub.add_parser("gui", help="Open the Video Tools editor")
+    gui = sub.add_parser("gui", help="Open the Cutgrain editor")
     gui.add_argument("--port", type=int, default=0, help="0 chooses a free loopback port")
     gui.add_argument("--no-open", action="store_true", help="Serve the editor over loopback without opening a window")
     gui.add_argument("--project", help="Open an existing project in the editor")
@@ -299,7 +299,7 @@ def main(argv=None):
         if initial_project and (initial_project.suffix.lower() != ".json" or not initial_project.is_file()):
             root.error("gui --project needs an existing project JSON file")
         if sys.platform == "win32" and not args.no_open and args.port == 0:
-            executable = Path(__file__).resolve().parents[1] / ".local/desktop/video-tools.exe"
+            executable = Path(__file__).resolve().parents[1] / ".local/desktop/cutgrain.exe"
             if not executable.is_file():
                 root.error("Run Setup Desktop.cmd to install the Windows editor.")
             command = [str(executable)]
@@ -351,7 +351,9 @@ def main(argv=None):
                         "overlays": stock_graphic(args.preset, at=args.at, duration=args.duration, fps=args.fps)}]
         elif args.command == "effects":
             from .timed_effects import TIMED_EFFECTS
+            from .templates import EFFECT_TEMPLATES
             results = [{"status": "inspected", "presets": PRESETS, "timed_effects": TIMED_EFFECTS,
+                        "templates": EFFECT_TEMPLATES,
                         "adjustments": {"brightness": [-1, 1], "gamma": [.3, 3], "contrast": [.1, 3], "saturation": [0, 3],
                                         "hue": [-180, 180], "hue_speed": [-720, 720], "grain": [0, 40],
                                         "vignette": [0, 1], "blur": [0, 10], "sharpen": [0, 2], "rgb_split": [0, 20]}}]

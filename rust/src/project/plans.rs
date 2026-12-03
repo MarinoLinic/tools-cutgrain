@@ -459,6 +459,115 @@ fn change_timing(item: &mut Value, collection: &str, operation: &Value, fps: f64
     Ok(())
 }
 
+fn roll_cut(project: &mut Value, index: usize, delta: &Value, fps: f64) -> Result<()> {
+    let delta = delta
+        .as_i64()
+        .filter(|value| *value != 0 && value.unsigned_abs() <= 10_000_000)
+        .context("Roll cut needs a nonzero integer delta_frames")?;
+    let clips = project["clips"].as_array_mut().unwrap();
+    ensure!(
+        index + 1 < clips.len(),
+        "Choose a clip followed by another clip"
+    );
+    let (left, right) = clips.split_at_mut(index + 1);
+    let outgoing = &mut left[index];
+    let incoming = &mut right[0];
+    let (first, second) = (
+        round_frames(outgoing["duration"].as_f64().unwrap() * fps) + delta,
+        round_frames(incoming["duration"].as_f64().unwrap() * fps) - delta,
+    );
+    let minimum = round_frames(0.1 * fps).max(1);
+    ensure!(
+        first >= minimum && second >= minimum,
+        "Roll cut must leave at least {minimum} frames in each clip"
+    );
+
+    let mut incoming_start = incoming["start"].as_f64().unwrap();
+    let incoming_path = incoming["path"].as_str().unwrap();
+    if !super::is_image(incoming_path) && incoming["freeze_at"].is_null() {
+        incoming_start += delta as f64 / fps * incoming["speed"].as_f64().unwrap();
+        ensure!(
+            incoming_start >= -1e-8,
+            "The incoming clip needs more source footage before its current start"
+        );
+    }
+
+    let outgoing_path = outgoing["path"].as_str().unwrap();
+    if delta > 0 && !super::is_image(outgoing_path) && outgoing["freeze_at"].is_null() {
+        let media = crate::media::probe(Path::new(outgoing_path))?;
+        let source_length = crate::media::streams(&media)
+            .iter()
+            .find(|stream| {
+                stream["codec_type"] == "video" && stream["disposition"]["attached_pic"] != 1
+            })
+            .context("The outgoing source needs a video track")?;
+        let length = [&source_length["duration"], &media["format"]["duration"]]
+            .into_iter()
+            .filter_map(|value| value.as_f64().or_else(|| value.as_str()?.parse().ok()))
+            .find(|length| length.is_finite() && *length > 0.)
+            .context("Cannot establish the outgoing video source duration")?;
+        let end = outgoing["start"].as_f64().unwrap()
+            + first as f64 / fps * outgoing["speed"].as_f64().unwrap();
+        ensure!(
+            end <= length + 1e-8,
+            "The outgoing clip needs more source footage after its current end"
+        );
+    }
+
+    for (clip, frames, shift, side) in [
+        (outgoing, first, 0, "outgoing"),
+        (incoming, second, delta, "incoming"),
+    ] {
+        if let Some(accents) = clip["effects"]
+            .get_mut("accents")
+            .and_then(Value::as_array_mut)
+        {
+            for accent in accents {
+                let start = round_frames(accent["start"].as_f64().unwrap() * fps) - shift;
+                let length = round_frames(accent["duration"].as_f64().unwrap() * fps);
+                ensure!(
+                    start >= 0 && start + length <= frames,
+                    "This roll would trim a timed effect on the {side} clip"
+                );
+                accent["start"] = json!(start as f64 / fps);
+            }
+        }
+        let length = frames as f64 / fps;
+        let old_length = clip["duration"].as_f64().unwrap();
+        for point in clip["keyframes"].as_array_mut().unwrap() {
+            point["time"] = json!(point["time"].as_f64().unwrap() / old_length * length);
+        }
+        clip["duration"] = json!(length);
+        if side == "incoming" {
+            clip["start"] = json!(incoming_start.max(0.));
+        }
+    }
+    Ok(())
+}
+
+fn set_effects(item: &mut Value, operation: &Value) -> Result<()> {
+    let template = operation.get("template");
+    let custom = operation.get("effects");
+    let patch = match (template, custom) {
+        (Some(template), None) => {
+            let name = template
+                .as_str()
+                .context("Choose an effect template by name")?;
+            crate::effects::effect_templates()
+                .get(name)
+                .with_context(|| format!("Unknown effect template: {name}"))?["effects"]
+                .clone()
+        }
+        (None, Some(custom)) => custom.clone(),
+        _ => bail!("Choose either an effect template or an effects object"),
+    };
+    let patch = object(&patch, "Effect settings")?;
+    ensure!(!patch.is_empty(), "Specify at least one effect setting");
+    let effects = item["effects"].as_object_mut().unwrap();
+    effects.extend(patch);
+    Ok(())
+}
+
 /// Apply grouped operations to a clone; only the complete candidate is validated.
 pub fn edit_project(raw: &Value, plan: &Value, base: &Path) -> Result<(Value, Value)> {
     let plan_object = object(plan, "Edit plan")?;
@@ -501,6 +610,8 @@ pub fn edit_project(raw: &Value, plan: &Value, base: &Path) -> Result<(Value, Va
             "set_hold" => &["op", "target", "freeze_at", "duration"],
             "set_timing" => &["op", "target", "values", "motion"],
             "add_annotation" => &["op", "value"],
+            "roll_cut" => &["op", "target", "delta_frames"],
+            "set_effects" => &["op", "target", "template", "effects"],
             _ => bail!("Operation {} has an unknown op", step + 1),
         };
         ensure!(
@@ -518,7 +629,22 @@ pub fn edit_project(raw: &Value, plan: &Value, base: &Path) -> Result<(Value, Va
             targets.push((kind.to_owned(), "annotations".to_owned(), items.len() - 1));
             continue;
         }
+        if kind == "set_effects" && operation["target"] == json!({"collection":"movie"}) {
+            set_effects(&mut project, operation)?;
+            targets.push((kind.to_owned(), "movie".to_owned(), 0));
+            continue;
+        }
         let (collection, index) = resolve_target(&project, &operation["target"])?;
+        if kind == "roll_cut" {
+            ensure!(
+                collection == "clips",
+                "Roll cut needs an outgoing clip target"
+            );
+            project = validate(&project, base).context("Before rolling this cut")?;
+            roll_cut(&mut project, index, &operation["delta_frames"], fps)?;
+            targets.push((kind.to_owned(), collection, index));
+            continue;
+        }
         let item = &mut project[&collection][index];
         match kind {
             "set_transition" => {
@@ -572,12 +698,26 @@ pub fn edit_project(raw: &Value, plan: &Value, base: &Path) -> Result<(Value, Va
                 }
             }
             "set_timing" => change_timing(item, &collection, operation, fps)?,
+            "set_effects" => {
+                ensure!(
+                    collection == "clips",
+                    "Effects need a clip or the movie target"
+                );
+                set_effects(item, operation)?;
+            }
             _ => unreachable!(),
         }
         targets.push((kind.to_owned(), collection, index));
     }
     let project = validate(&project, base)?;
-    let accepted:Vec<_>=targets.into_iter().map(|(kind,collection,index)|json!({"op":kind,"target":{"collection":collection,"index":index+1},"value":project[&collection][index]})).collect();
+    let accepted: Vec<_> = targets.into_iter().map(|(kind, collection, index)| {
+        match (kind.as_str(), collection.as_str()) {
+            (_, "movie") => json!({"op":kind,"target":{"collection":"movie"},"value":project["effects"]}),
+            ("roll_cut", _) => json!({"op":kind,"target":{"collection":collection,"index":index+1},
+                "value":project[&collection][index],"incoming":project[&collection][index+1]}),
+            _ => json!({"op":kind,"target":{"collection":collection,"index":index+1},"value":project[&collection][index]}),
+        }
+    }).collect();
     Ok((project, json!(accepted)))
 }
 
@@ -645,6 +785,9 @@ pub fn apply_plan(
             .as_str()
             .unwrap()
             .to_owned();
+        if collection == "movie" {
+            continue;
+        }
         let index = operation["target"]["index"].as_u64().unwrap() as usize - 1;
         for (name, timeline) in [("before_span", &before), ("after_span", &after)] {
             operation[name]=timeline[&collection].as_array().unwrap().get(index).map_or(Value::Null,|item|json!({"start":item["start"],"end":item["end"],"start_frame":item["start_frame"],"end_frame":item["end_frame"]}));
@@ -722,6 +865,62 @@ mod tests {
         assert_eq!(raw["texts"][0]["start"], 0);
         let broken = json!({"operations":[{"op":"set_timing","target":{"collection":"texts","index":1},"values":{"end":0}}]});
         assert!(edit_project(&raw, &broken, folder.path()).is_err());
+    }
+
+    #[test]
+    fn roll_cut_preserves_frame_count_source_out_and_movie_effect_time() {
+        let (folder, mut raw) = fixture();
+        raw["clips"][1]["start"] = json!(0.6);
+        raw["clips"][1]["speed"] = json!(1.5);
+        raw["clips"][1]["effects"] = json!({"accents":[{"type":"film-burn","start":0.4}]});
+        let plan = json!({"operations":[
+            {"op":"roll_cut","target":{"collection":"clips","key":"one"},"delta_frames":-3}
+        ]});
+        let (result, accepted) = edit_project(&raw, &plan, folder.path()).unwrap();
+        let incoming = &result["clips"][1];
+        assert!((duration(&result) - 3.8).abs() < 1e-8);
+        assert_eq!(result["clips"][0]["transition"]["duration"], 0.2);
+        assert_eq!(result["clips"][0]["duration"], 1.9);
+        assert_eq!(incoming["duration"], 2.1);
+        assert!((incoming["start"].as_f64().unwrap() - 0.45).abs() < 1e-8);
+        assert_eq!(incoming["effects"]["accents"][0]["start"], 0.5);
+        assert_eq!(accepted[0]["incoming"], *incoming);
+        raw["clips"][1]["start"] = json!(0);
+        let error = edit_project(&raw, &plan, folder.path()).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("incoming clip needs more source footage")
+        );
+    }
+
+    #[test]
+    fn effect_recipe_publishes_one_revision_and_keeps_unpatched_settings() {
+        let (folder, mut raw) = fixture();
+        raw["effects"] = json!({"saturation":0.85});
+        raw["clips"][1]["effects"] = json!({"brightness":0.01});
+        let source = folder.path().join("project.json");
+        let bytes = serde_json::to_vec(&raw).unwrap();
+        fs::write(&source, &bytes).unwrap();
+        let plan = json!({"expected_sha256":digest(&bytes),"operations":[
+            {"op":"set_effects","target":{"collection":"clips","index":2},"template":"chromatic-hit"},
+            {"op":"set_effects","target":{"collection":"movie"},"effects":{"grain":4}}
+        ]});
+        let result = apply_plan(&source, &plan, None, true, false, false).unwrap();
+        assert_eq!(result["accepted"][1]["value"]["saturation"], 0.85);
+        let revised = parse_manifest(&fs::read(&source).unwrap()).unwrap();
+        assert_eq!(revised["effects"]["grain"], 4.0);
+        assert_eq!(revised["clips"][1]["effects"]["brightness"], 0.01);
+        assert_eq!(
+            revised["clips"][1]["effects"]["accents"][0]["type"],
+            "rgb-pulse"
+        );
+        assert_eq!(result["revision"]["operations"], 2);
+        assert_eq!(fs::read(result["backup"].as_str().unwrap()).unwrap(), bytes);
+        let unsafe_effect = json!({"operations":[
+            {"op":"set_effects","target":{"collection":"movie"},"effects":{"filter":"unrecognized"}}
+        ]});
+        assert!(edit_project(&raw, &unsafe_effect, folder.path()).is_err());
     }
 
     #[test]

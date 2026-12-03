@@ -379,7 +379,7 @@ fn resource_root() -> Result<PathBuf> {
     let cwd = std::env::current_dir()?;
     ensure!(
         cwd.join("video_tools/assets/rhythm").is_dir(),
-        "Stock graphics are missing from the Video Tools source tree"
+        "Stock graphics are missing from the Cutgrain source tree"
     );
     Ok(cwd)
 }
@@ -593,7 +593,7 @@ impl Operation {
                 return Ok((u8::from(report["status"] == "violations"), vec![report]));
             }
             Self::Effects { .. } => {
-                json!({"status":"inspected","presets":effects::effect_catalog(),"timed_effects":effects::timed_effect_catalog(),
+                json!({"status":"inspected","presets":effects::effect_catalog(),"timed_effects":effects::timed_effect_catalog(),"templates":effects::effect_templates(),
                 "adjustments":{"brightness":[-1,1],"gamma":[0.3,3],"contrast":[0.1,3],"saturation":[0,3],"hue":[-180,180],
                     "hue_speed":[-720,720],"grain":[0,40],"vignette":[0,1],"blur":[0,10],"sharpen":[0,2],"rgb_split":[0,20]}})
             }
@@ -904,7 +904,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if first == "--version" && args.len() == 1 {
-        println!("Video Tools {VERSION}");
+        println!("Cutgrain {VERSION}");
         return ExitCode::SUCCESS;
     }
     if !NATIVE.contains(&first) {

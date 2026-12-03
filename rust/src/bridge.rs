@@ -21,6 +21,17 @@ fn execute(request: Value) -> Result<Value> {
                 .context("Specify a project folder")?;
             project::validate(&request["project"], Path::new(base))
         }
+        Some("edit_project") => {
+            let base = request["base"]
+                .as_str()
+                .context("Specify a project folder")?;
+            let (project, operations) = project::plans::edit_project(
+                &request["project"],
+                &request["plan"],
+                Path::new(base),
+            )?;
+            Ok(json!({"project": project, "operations": operations}))
+        }
         Some("inspect") => {
             let base = request["base"]
                 .as_str()

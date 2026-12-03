@@ -58,7 +58,7 @@ async function useJob(page,selector){
   const reply=page.waitForResponse(resp=>new URL(resp.url()).pathname==='/api/start' && resp.request().method()==='POST');
   await page.locator(selector).click();
   const response=await reply, body=await response.json();
-  if(!response.ok()) throw new Error(body.error||'Video Tools rejected the job');
+  if(!response.ok()) throw new Error(body.error||'Cutgrain rejected the job');
   for(let attempts=0;attempts<150;attempts++){
     const job=await route(page,'job?id='+encodeURIComponent(body.id));
     if(job.status==='complete') return job.result;
@@ -97,7 +97,7 @@ async function amplitudes(file,start,hz){
 
 async function main(){
   const scratch=path.resolve(process.argv[2]);
-  const exe=path.resolve(process.argv[3]||path.join(__dirname,'../../.local/desktop/video-tools.exe'));
+  const exe=path.resolve(process.argv[3]||path.join(__dirname,'../../.local/desktop/cutgrain.exe'));
   await fs.mkdir(scratch,{recursive:true});
   const fixture=await fixtures(scratch), review=await startNative(exe,scratch,fixture.initial), {page}=review;
   const checks=[],errors=[];

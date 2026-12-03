@@ -11,7 +11,7 @@ if kind == 'folder':
     value = filedialog.askdirectory(title='Choose export folder', parent=root)
     paths = [value] if value else []
 elif kind == 'project':
-    value = filedialog.askopenfilename(title='Open Video Tools project', filetypes=[('Project JSON', '*.json')], parent=root)
+    value = filedialog.askopenfilename(title='Open Cutgrain project', filetypes=[('Project JSON', '*.json')], parent=root)
     paths = [value] if value else []
 else:
     paths = list(filedialog.askopenfilenames(title='Add music' if kind == 'audio' else 'Add photos and videos', parent=root,

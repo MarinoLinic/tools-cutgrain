@@ -1,4 +1,4 @@
-# Working on Video Tools
+# Working on Cutgrain
 
 Treat this repository as public source. Keep real projects, manifests, client or personal media, exports, recordings, credentials, local history bundles, private notes and logs out of Git. Use the ignored `projects/` and `.local/` directories. Publish only tested source and generated or licensed fixtures with clear provenance.
 

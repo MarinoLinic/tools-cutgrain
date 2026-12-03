@@ -1,4 +1,4 @@
-"""Generate the eleven-frame transparent Video Tools prismatic ring graphic."""
+"""Generate the eleven-frame transparent Cutgrain prismatic ring graphic."""
 import argparse
 import math
 import subprocess

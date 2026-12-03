@@ -83,7 +83,7 @@ Batch conversion continues after individual failures, returns all item results, 
 
 Use [map recipes](docs/MAPS.md) for geopolitics, country flyovers, and historical timelines. Keep geographic coordinates and dates tied to source notes. Render an exact PNG or a small video range with `vt map-render SCENE.json --at 6.5 -o frame.png --print-json` or `vt map-render SCENE.json --start 5 --end 8 --width 640 -o range.mp4 --print-json`. A full render accepts a local, scene-timed `--audio` file. Import the output MP4 as an ordinary clip when composing with other footage.
 
-For an authored 3D scene, use the [portable Blender shot renderer](examples/blender/README.md). The saved Blender scene and JSON frame plan produce frame-aligned MP4 shots. Video Tools assembles them with the normal clip, narration, caption, and marker workflow. The pond example includes an editable .blend and original source scripts.
+For an authored 3D scene, use the [portable Blender shot renderer](examples/blender/README.md). The saved Blender scene and JSON frame plan produce frame-aligned MP4 shots. Cutgrain assembles them with the normal clip, narration, caption, and marker workflow. The pond example includes an editable .blend and original source scripts.
 
 For an independent series, use the [four-short workflow](examples/blender/shorts/README.md). Give each visible action a shot key, prepare narration before finalizing frame counts, and inspect the action at the actual delivery framing. The timing helper accepts exact, reviewed transcription corrections while keeping the approved WAVs unchanged.
 
@@ -109,7 +109,7 @@ For an independent series, use the [four-short workflow](examples/blender/shorts
 
 `media` contains actual FFprobe streams and format data; the empty arrays above are abbreviated. File paths are absolute. Saved media have been probed and checked for nonempty streams and expected duration. `planned` means no final media exists. `failed` includes an `error` and no published file for that item. `cancelled` means work files may remain but the job did not finish normally. `valid`, `ready`, and `inspected` are read/validation statuses. Project creation has `saved`, files and planned timeline duration, but no encoded media.
 
-Exit codes: 0 success, 1 job/validation failure, 2 argparse or missing-runtime diagnosis, 130 cancellation. Argparse errors happen before a JSON summary is available. Inspect both process exit code and each result. Probe and visually review an actual render before claiming its content is correct. Video Tools does not download sources or verify publication rights.
+Exit codes: 0 success, 1 job/validation failure, 2 argparse or missing-runtime diagnosis, 130 cancellation. Argparse errors happen before a JSON summary is available. Inspect both process exit code and each result. Probe and visually review an actual render before claiming its content is correct. Cutgrain does not download sources or verify publication rights.
 
 ## Project JSON
 
@@ -136,7 +136,7 @@ This produces 5.5 seconds. Clip duration is output timeline time; source consump
 
 Limits are 128 clips, 256 text overlays, 32 image/video overlays, 64 timed audio tracks, even dimensions from 64 through 3840, and fps from 1 through 60. When width times height times clip count exceeds 64 million, the renderer stages lossless groups divided at straight cuts and composes the result on a shared frame and sample clock. A continuous run of overlapping transitions must fit within the same budget. Intermediate files stay available for diagnosis.
 
-For music retrieval, use the existing `youtube_tools` program, not a new downloader. Read its `AI_USAGE.md`, download to an explicit assets folder, then reference its reported saved path in the Video Tools manifest.
+For music retrieval, use the existing `youtube_tools` program, not a new downloader. Read its `AI_USAGE.md`, download to an explicit assets folder, then reference its reported saved path in the Cutgrain manifest.
 
 The HTTP API is internal to the GUI and uses an ephemeral loopback session. Automation should use the stable CLI and JSON format.
 
@@ -453,6 +453,8 @@ vt frame revised.json --at 3.4 -o revised-review.png --print-json
 | `apply_preset` | Compatible target, preset name and optional options object. |
 | `set_hold` | Existing clip target, required `freeze_at` source seconds or null, optional duration. An active hold uses speed 1 and silent source audio. Split or insert clips directly in the recipe when constructing a new before/held/resumed sequence. |
 | `set_timing` | Target and values object. Clips accept start/duration/speed. Texts accept start/end. Overlays accept start/end/source_start/mask_start. Annotations accept start/end/draw_duration/fade_in/fade_out. Audio tracks accept start/duration/source_start. Optional motion preserve/stretch applies explicit keyframe scaling to clips/overlays. |
+| `roll_cut` | Outgoing clip target and signed integer `delta_frames`. The two durations change by equal and opposite frame counts. |
+| `set_effects` | Clip target or `{"collection":"movie"}`. Supply one `template` name or one `effects` object. |
 | `add_annotation` | A value object using the existing normalized annotation schema. |
 
 A plan contains 1 through 64 operations. Unknown operation fields fail. All operations run on a copy and the complete candidate goes through the shared validator before publication. Replies include accepted final object values, before/after output spans and total durations/frame counts. Validation checks the recipe and local paths. Rendering still checks source stream types and actual source lengths. A changed source hash fails before editing, so a successful plan must be inspected again before reuse.
@@ -472,7 +474,27 @@ vt restore edit.json --backup edit.backup-EXAMPLE.json --expected-sha256 CURRENT
 
 Use the actual `backup` path returned by apply and the current hash from inspection. One plan writes one labeled `_revision` and one exact pre-edit backup when replacing a manifest, regardless of operation count. Restore validates and rebases the chosen backup, preserves the current version as another backup and publishes a fresh revision. Restoration recovers recipe content with new revision metadata.
 
-CLI edits and GUI bundle saves share manifest publication. Pending JSON is validated, serialized and flushed before atomic replacement. A failed publication keeps the live project and retained work. Persistent one-byte `.<name>.vt-lock` sidecars coordinate Video Tools writers with OS locks that release on process exit. External editors can bypass these locks. The source digest is checked again immediately before publication. No history database or background process is required.
+### Roll cuts and effect recipes
+
+The shared Rust core runs these edits in the GUI and from `vt apply`. Build it with desktop setup or `scripts/setup-rust-core.ps1`.
+
+Inspect the input project to get `manifest_sha256`. Put that hash in `expected_sha256` and add operations like these to the plan's `operations` array.
+
+```json
+[
+  {"op":"roll_cut","target":{"collection":"clips","index":1},"delta_frames":-2},
+  {"op":"set_effects","target":{"collection":"clips","index":2},"template":"silver-print"},
+  {"op":"set_effects","target":{"collection":"movie"},"effects":{"gamma":1.04,"accents":[{"type":"film-burn","start":1.2,"duration":0.2,"strength":0.45}]}}
+]
+```
+
+Start with `vt apply project.json edit-plan.json -o revised.json --dry-run --print-json`. Inspect the result, run again without `--dry-run`, and preview the revised cut or effect using `vt preview`.
+
+A positive roll moves the boundary later. The outgoing clip grows and the incoming clip shrinks. Moving video on the incoming clip adjusts its source start by the output delta times its speed, keeping its source out-point. Stills and freeze frames retain their source time. Transitions keep their overlap, camera keyframes scale with the new clip lengths, and incoming accents retain their position in movie time. A roll rejects unavailable source footage, overlapping transitions that would consume a clip, and a move that would trim off an accent. Group roll operations where the current recipe is valid.
+
+Run `vt effects --print-json` for `results[0].templates`. Template values and custom settings use the existing effects schema. Only supplied fields change. Supplying `accents` replaces that scope's list, and `[]` clears it. Effect recipe files exported from the UI contain the settings object. Paste that object into a plan's `effects` field to reuse it. Previewing a GUI draft leaves the project unchanged. Applying it stages a project edit that is retained on save.
+
+CLI edits and GUI bundle saves share manifest publication. Pending JSON is validated, serialized and flushed before atomic replacement. A failed publication keeps the live project and retained work. Persistent one-byte `.<name>.vt-lock` sidecars coordinate Cutgrain writers with OS locks that release on process exit. External editors can bypass these locks. The source digest is checked again immediately before publication. No history database or background process is required.
 
 ## Impulse Note recipes and audio stems
 

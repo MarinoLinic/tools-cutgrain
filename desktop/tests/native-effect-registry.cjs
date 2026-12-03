@@ -283,7 +283,7 @@ async function main() {
   const [folder,candidate] = process.argv.slice(2);
   if (!folder) throw new Error('Supply a fresh scratch folder.');
   const scratch = path.resolve(folder);
-  const exe = path.resolve(candidate || path.join(__dirname,'../../.local/desktop/video-tools.exe'));
+  const exe = path.resolve(candidate || path.join(__dirname,'../../.local/desktop/cutgrain.exe'));
   await fs.mkdir(scratch,{recursive:true});
   const review = await startNative(exe,scratch,await makeFixture(scratch));
   const {page} = review;

@@ -51,7 +51,7 @@ async function attach() {
     try {
       const response = await fetch(endpoint + "/json/list", { signal: AbortSignal.timeout(800) });
       target = (await response.json()).find(item =>
-        item.type === "page" && item.title === "Video Tools" && item.url.startsWith("http://127.0.0.1:"));
+        item.type === "page" && item.title === "Cutgrain" && item.url.startsWith("http://127.0.0.1:"));
       return target;
     } catch (error) {
       return false;

@@ -22,6 +22,8 @@ from .graphic_presets import GRAPHIC_PRESETS, stock_graphic
 from .impact_transitions import IMPACT_DEFAULTS
 from .timed_effects import TIMED_EFFECTS
 from .bundle import save_bundle
+from . import rust_core
+from .templates import EFFECT_TEMPLATES
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -225,7 +227,8 @@ def make_handler(state):
                 if route.path == "/api/config":
                     return self.json({"transitions": TRANSITIONS, "transition_defaults": IMPACT_DEFAULTS,
                                       "graphic_presets": GRAPHIC_PRESETS, "effects": PRESETS, "audio_presets": AUDIO_PRESETS,
-                                      "timed_effects": TIMED_EFFECTS,
+                                      "timed_effects": TIMED_EFFECTS, "effect_templates": EFFECT_TEMPLATES,
+                                      "shared_edits": rust_core.available(),
                                       "sizes": SIZES, "formats": FORMATS,
                                       "initial_project": state.initial_project,
                                       "example_available": (ROOT / "projects/halloween-candy/project.json").is_file(),
@@ -325,6 +328,22 @@ def make_handler(state):
                 if route.path == "/api/validate":
                     p = validate(data["project"])
                     return self.json({"duration": duration(p), "project": p})
+                if route.path == "/api/edit-draft":
+                    operation = data["operation"]
+                    if not isinstance(operation, dict) or operation.get("op") not in ("roll_cut", "set_effects"):
+                        raise ValueError("Choose a supported timeline or effect edit")
+                    raw = data["project"]
+                    if operation["op"] == "roll_cut":
+                        with state.lock:
+                            registered = set(state.files.values())
+                        if any(Path(clip["path"]).resolve() not in registered for clip in raw["clips"]):
+                            raise ValueError("Open or import the clip media before rolling a cut")
+                    with state.probe_slots:
+                        result = rust_core.call("edit_project", project=raw,
+                                                plan={"operations": [operation]}, base=str(Path.cwd()))
+                    if rust_core.legacy_needed(result):
+                        raise ValueError("Install the Cutgrain Rust core to use shared edits")
+                    return self.json(result)
                 if route.path == "/api/clip-motion":
                     from .recipes import apply_recipe
 
@@ -384,7 +403,7 @@ def serve(port=0, open_browser=True, initial_project=None):
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(state))
     server.daemon_threads = True
     url = f"http://127.0.0.1:{server.server_port}/#{state.token}"
-    print(f"Video Tools: {url}", file=os.sys.stderr, flush=True)
+    print(f"Cutgrain: {url}", file=os.sys.stderr, flush=True)
     print("Files stay local. Close the server with Quit in the app or Ctrl+C here.", file=os.sys.stderr, flush=True)
     if open_browser:
         webbrowser.open(url)

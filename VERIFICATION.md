@@ -4,6 +4,12 @@ The shared engine suite passed 115 checks on Windows, including real encodes for
 
 A native edit saved and reopened custom rates of 1.23x and 0.83x, a directional shutter smear, and an RGB tear transition. The desktop preview and CLI render matched across all decoded video frames and audio samples at the same render settings. In the local compatibility audit, 55 valid existing projects round-tripped identically without changing any source manifests. Two already-invalid recipes were identified by the baseline validator.
 
+## Cutgrain timeline and recipes
+
+The installed Windows editor moved a cut from frame 42 to frames 41 and 43 at 30 fps. It retained the 78-frame project length, crossfade duration and incoming effect position with the next clip at 1.5x speed. Cut review rendered 18 video frames with AAC. A custom effect draft rendered and played without changing the editable recipe. Visual effect controls and JSON updated each other. Imported movie effects and clip recipe edits survived portable save and reopen. A roll with insufficient source footage was rejected without mutating the project.
+
+The installed CLI used the same roll and effect operations, including named and custom recipes. Dry-run produced no output manifest. The revised render decoded all 78 video frames and its audio stream, and the original manifest remained byte-identical. Tests exercise timed effects, guarded publication, source handling, and reuse through both entry points.
+
 ## Rust core migration
 
 The native CLI runs 20 media and project commands. The Windows editor used the same Rust project validator, presets, and effect builders during the effects and audio acceptance runs. All 31 command forms completed through the desktop job API, including cancellation, restore, map rendering, and recording recovery. Read-only native opening matched the original normalized recipes for all 55 valid saved projects. Two baseline-invalid recipes stayed outside that comparison.
@@ -46,7 +52,7 @@ git diff --check
 With a built Windows desktop app and Playwright installed, run the native checks using isolated review profiles. Set `VT_PLAYWRIGHT` to an installed Playwright module if it is outside Node's module path.
 
 ```powershell
-$exe = '.\.local\desktop\video-tools.exe'
+$exe = '.\.local\desktop\cutgrain.exe'
 node desktop/tests/native-effects.cjs .local/effects-check $exe
 node desktop/tests/native-shell.cjs $exe .local/shell-check
 ```

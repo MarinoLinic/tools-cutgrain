@@ -44,7 +44,7 @@ class Film:
         except ImportError as e:
             if e.name != "numpy":
                 raise
-            raise ValueError("Map rendering needs NumPy in the Video Tools environment; see docs/MAPS.md") from None
+            raise ValueError("Map rendering needs NumPy in the Cutgrain environment; see docs/MAPS.md") from None
         self.scene = scene
         self.size = size
         self.width, self.height = size

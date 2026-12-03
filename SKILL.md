@@ -1,13 +1,13 @@
 ---
 name: video-tools
-description: Convert, trim, join or render local videos and image slideshows with Video Tools CLI and GUI, including transitions, effects, captions and overlays. Use for local media editing and exports, not downloading YouTube sources.
+description: Cutgrain is the local video editor and converter formerly called Video Tools. Use its Windows GUI and vt CLI to cut timelines, compose effects, edit captions and sound, render videos and animated maps, convert media, or verify and recover recordings.
 ---
 
-# Video Tools
+# Cutgrain
 
-Program: Video Tools. Run `vt` or the repository's `bin/vt.cmd` wrapper.
+Find Cutgrain in the `tools-cutgrain` repository under My Programs. The Windows launcher is `Open Cutgrain.cmd`. The terminal command remains `vt`.
 
-Open the Windows editor with `vt gui`. Use **Effects** for looks, timed accents, transitions and Speed & timing. Playback rates are constant per clip and shared with the CLI.
+Open the Windows editor with `vt gui`. Use **Effects** for looks, timed accents, transitions and Speed & timing. Playback rates are constant per clip and shared with the CLI. Use **Timeline / Roll cut** to shift a boundary by frames while keeping the movie length. Use **Effects / Effect recipes** to load starter templates, reuse JSON, preview a draft and apply it to a clip or the movie. Agents can use the same operations through `vt apply` with `roll_cut` or `set_effects`. List named effect templates with `vt effects --print-json`.
 Use its `bin/vt.cmd` wrapper by absolute path if `vt` is missing from the current PATH. It preserves the caller's working folder. Read `AI_USAGE.md` for the project schema, and use `vt COMMAND --help` for current options. CLI and GUI share the same renderer.
 
 ```powershell
@@ -68,4 +68,4 @@ Use `vt frame project.json --at 3.4 -o review.png --print-json` or `vt preview p
 
 For one instruction, inspect the manifest, copy its manifest_sha256 into a separate plan, then use `vt apply project.json plan.json -o revised.json --dry-run --print-json`. Inspect accepted values/spans, apply with the same output path, and review a composed frame/range. Targets use a collection plus one 1-based index or unique recipe key. A stale hash fails. Clip duration changes move subsequent clips while absolute caption/outline/overlay/audio times need explicit plan edits. set_hold changes an existing clip. Build new before/hold/resume sequences by splitting the recipe deliberately.
 
-Use --in-place only for an intended source-manifest revision. One plan creates one labeled revision and retained backup. `vt restore project.json --backup BACKUP --expected-sha256 CURRENT_HASH --print-json` restores recipe content while backing up the current version. Reinspect for the current hash first. Normal output writes rebase media paths without copying sources. Video Tools writers share OS locks and atomic manifest publication. Keep exact plan/backup paths from structured results.
+Use --in-place only for an intended source-manifest revision. One plan creates one labeled revision and retained backup. `vt restore project.json --backup BACKUP --expected-sha256 CURRENT_HASH --print-json` restores recipe content while backing up the current version. Reinspect for the current hash first. Normal output writes rebase media paths without copying sources. Cutgrain writers share OS locks and atomic manifest publication. Keep exact plan/backup paths from structured results.

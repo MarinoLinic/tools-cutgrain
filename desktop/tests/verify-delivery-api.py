@@ -1,4 +1,4 @@
-"""Exercise the delivery-review command through Video Tools' desktop job API."""
+"""Exercise the delivery-review command through Cutgrain' desktop job API."""
 
 from hashlib import sha256
 from pathlib import Path

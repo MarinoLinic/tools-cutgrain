@@ -50,5 +50,9 @@ def call(operation, **fields):
     return result["value"]
 
 
+def available():
+    return _load() is not None
+
+
 def legacy_needed(result):
     return result is _UNAVAILABLE

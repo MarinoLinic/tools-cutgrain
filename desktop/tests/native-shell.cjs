@@ -63,12 +63,12 @@ public static class NativeShellAcceptance {
 }
 '@
 $app=Get-Process -Id ${pid}; $hwnd=$app.MainWindowHandle; $owner=[uint32]0
-if ($app.MainWindowTitle -ne 'Video Tools' -or !$hwnd) { throw 'Review window not found for owned PID' }
+if ($app.MainWindowTitle -ne 'Cutgrain' -or !$hwnd) { throw 'Review window not found for owned PID' }
 [NativeShellAcceptance]::GetWindowThreadProcessId($hwnd,[ref]$owner) | Out-Null
 if ($owner -ne ${pid}) { throw 'Review window changed owner' }
 if (![NativeShellAcceptance]::PostMessageW($hwnd,0x10,[IntPtr]::Zero,[IntPtr]::Zero)) { throw 'Could not post WM_CLOSE' }
 $app.MainWindowTitle`);
-  assert.equal(title, 'Video Tools');
+  assert.equal(title, 'Cutgrain');
 }
 
 async function pickerAction(appPid, title, value) {
