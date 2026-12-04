@@ -36,6 +36,7 @@ async function makeFixtures(root) {
     version:1, canvas:{width:192,height:108,fps:24,fit:'contain'},
     clips:sources.map(source => ({path:source,duration:1.5,transition:{type:'cut'}})),
     texts:[{text:'Life at the harbor',start:0.1,end:1.85,size:15,y:0.8}],
+    annotations:[{points:[[.44,.35],[.55,.35],[.55,.68],[.44,.68]],start:.5,end:1}],
     export:{filename:'harbor.mp4',quality:20,codec:'h264',audio_bitrate:192}
   };
   await fs.writeFile(fixture, JSON.stringify(manifest,null,2));
@@ -172,6 +173,15 @@ async function main() {
   try {
     await page.locator('#desktop-effects-button').waitFor();
     await page.waitForFunction(() => $('notice').textContent === 'Project opened.');
+    const outline = page.locator('#annotation-preview');
+    const player = page.locator('#player');
+    await page.waitForFunction(() => $('player').readyState >= HTMLMediaElement.HAVE_METADATA);
+    assert.equal(await outline.isVisible(), false, 'The timed outline is hidden before its start');
+    await player.evaluate(element => { element.currentTime = .51; });
+    await outline.locator('polygon').waitFor({state:'visible'});
+    await player.evaluate(element => { element.currentTime = 1.01; });
+    await outline.waitFor({state:'hidden'});
+    progress.push('Selected-clip highlights follow their authored time interval');
     const config = await route(page, 'config');
     const {recipes} = await route(page, 'desktop/motion');
     assert.deepEqual(Object.keys(recipes).sort(), recipeNames);
@@ -245,9 +255,11 @@ async function main() {
     assert.deepEqual(reloaded.texts[0].reveal,{duration:.698,from:.14});
     assert.equal(reloaded.overlays[0].name,'Prismatic ring');
     assert.equal(reloaded.clips[0].transition.type,'impulse-wrapped-zoom');
+    assert.deepEqual(reloaded.annotations,beforeSave.annotations);
     progress.push('Saved a portable bundle and reopened all of the checked fields');
 
     const full=await previewFromControl(page);
+    assert.equal(await outline.isVisible(), false, 'Composed playback hides the separate SVG');
     const streams=await probe(full.path);
     const video=streams.find(item=>item.codec_type==='video');
     const audio=streams.find(item=>item.codec_type==='audio');

@@ -10,6 +10,8 @@ The installed Windows editor moved a cut from frame 42 to frames 41 and 43 at 30
 
 The installed CLI used the same roll and effect operations, including named and custom recipes. Dry-run produced no output manifest. The revised render decoded all 78 video frames and its audio stream, and the original manifest remained byte-identical. Tests exercise timed effects, guarded publication, source handling, and reuse through both entry points.
 
+A synthetic two-clip native test exercised timed highlights across a cut with two different source trims and speeds. The selected-clip preview showed a highlight in frames 12 through 35 and cleared it during out-of-trim source scrubs. The 48-frame composed preview contained the outline only during its authored interval, with the separate SVG hidden throughout playback. A new outline was drawn and committed in the same WebView2 session. The broader effects test preserved the timed highlight through portable save and reopen. That run stopped at the machine's memory threshold before its remaining playback checks.
+
 ## Rust core migration
 
 The native CLI runs 20 media and project commands. The Windows editor used the same Rust project validator, presets, and effect builders during the effects and audio acceptance runs. All 31 command forms completed through the desktop job API, including cancellation, restore, map rendering, and recording recovery. Read-only native opening matched the original normalized recipes for all 55 valid saved projects. Two baseline-invalid recipes stayed outside that comparison.

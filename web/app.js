@@ -65,7 +65,6 @@ function changed() {
   $('save-project').textContent = 'Save project ·';
   renderSummary();
   renderPreview();
-  renderAnnotationPreview();
 }
 function project() {
   return {version: 1, markers:markers.map(marker=>({...marker})), annotations:annotations.map(a=>({...a})), effects: {...effects}, overlays: overlays.map(overlaySpec), audio_tracks: audioTracks.map(({id,image,video,audio:hasAudio,...o})=>({...o,audio:o.settings||{},settings:undefined})), export:{filename:$("export-name").value,quality:num("export-quality",20),codec:$("export-codec").value,audio_bitrate:num("export-audio-bitrate",192)}, canvas: {...canvas}, clips: clips.map(c => ({path:c.path, duration:c.duration,
@@ -1088,11 +1087,11 @@ function renderPreview() {
     $('player').controls = renderedSelection === null;
     $('range-playback').hidden = renderedSelection === null;
     syncRangePlayback();
-    $('annotation-preview').hidden=true; return;
+    $('annotation-preview').setAttribute('hidden', '');
+    return;
   }
   $('range-playback').hidden = true;
   $('focal-guides').hidden = true;
-  $('annotation-preview').hidden=false; renderAnnotationPreview();
   $('text-preview').hidden = false; $('asset-preview').hidden=false;
   if (c) {
     const url = mediaURL(c.id);
@@ -1204,18 +1203,25 @@ function seekPreviewFrame(frame) {
   // Seek inside the frame to avoid a timestamp roundoff selecting its predecessor.
   player.currentTime = (index + .2) / canvas.fps;
 }
+function selectedClipPreviewTime() {
+  const c = clips[selected], player = $('player');
+  if (!c) return null;
+  const sourceTime = c.image || c.freeze_at != null || player.dataset.source !== c.id ? c.start : player.currentTime;
+  const frame = Math.floor((sourceTime - c.start) / c.speed * canvas.fps + 1e-8);
+  if (frame < 0 || frame >= Math.max(1, clipFrames(c.duration))) return null;
+  return clipTime(selected) + frame / canvas.fps;
+}
 function renderPreviewLayers() {
-  const layer = $('text-preview'), c = clips[selected], player = $('player');
+  const layer = $('text-preview');
   if (layer.hidden) return;
-  if (!c) {
+  const at = selectedClipPreviewTime();
+  renderAnnotationPreview(at);
+  if (at === null) {
     assetPreviewMarkup = '';
     $('asset-preview').replaceChildren();
     layer.replaceChildren();
     return;
   }
-  const sourceTime = c.image || c.freeze_at != null || player.dataset.source !== c.id ? c.start : player.currentTime;
-  const offset = Math.min(Math.max(0, c.duration - 1/canvas.fps), Math.max(0, (sourceTime - c.start)/c.speed));
-  const at = clipTime(selected) + Math.floor(offset*canvas.fps+1e-8)/canvas.fps;
   const assets = overlays.filter(o => o.image && o.start <= at + 1e-7 && (o.end == null || at < o.end))
     .map(o => `<img src="${mediaURL(o.id)}" alt="" style="width:${o.width*100}%;left:${o.x*(1-o.width)*100}%;top:${o.y*100}%;transform:translateY(-${o.y*100}%);opacity:${o.opacity}">`).join('');
   if (assets !== assetPreviewMarkup) {
@@ -1417,6 +1423,7 @@ async function startJob(data, preview=false) {
         if(data.kind==='preview') $('preview-frame').scrollIntoView({block:'center'});
       } else if(data.kind==='render'&&ext==='gif') {
         $('still').src=mediaURL(r.id);$('still').hidden=false;$('player').pause();$('player').hidden=true;$('text-preview').hidden=true;
+        $('annotation-preview').setAttribute('hidden', '');
         $('range-playback').hidden=true;
         $('preview-label').textContent='Exported GIF';
       }
@@ -1866,10 +1873,13 @@ function renderAnnotations() {
   $('annotation-list').querySelectorAll('[data-remove-annotation]').forEach(el=>el.onclick=()=>{annotations.splice(Number(el.dataset.removeAnnotation),1);renderAnnotations();changed();});
   renderAnnotationPreview();
 }
-function renderAnnotationPreview() {
+function renderAnnotationPreview(at = selectedClipPreviewTime()) {
   const svg=$('annotation-preview');if(!svg)return;
+  if ($('text-preview').hidden) return;
+  const shapes = at === null ? [] : annotations.filter(a => (a.start ?? 0) <= at + 1e-7 && at + 1e-7 < (a.end ?? total()));
+  if (drawingOutline && outlinePoints.length) shapes.push({points:outlinePoints,color:'#ffffff',stroke:.004,closed:false});
+  svg.toggleAttribute('hidden', !drawingOutline && !shapes.length);
   svg.setAttribute('viewBox',`0 0 ${canvas.width} ${canvas.height}`);
-  const shapes=[...annotations,...(drawingOutline&&outlinePoints.length?[{points:outlinePoints,color:'#ffffff',stroke:.004,closed:false}]:[])];
   svg.innerHTML=shapes.map(a=>`<${a.closed===false?'polyline':'polygon'} points="${a.points.map(([x,y])=>`${x*canvas.width},${y*canvas.height}`).join(' ')}" fill="${a.closed===false||!a.fill_opacity?'none':esc(a.color||'#ffffff')}" fill-opacity="${a.fill_opacity||0}" stroke="${esc(a.color||'#ffffff')}" stroke-width="${(a.stroke||.004)*canvas.width}" stroke-linejoin="round"/>`).join('');
   svg.classList.toggle('drawing',drawingOutline);
 }

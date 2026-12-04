@@ -31,3 +31,5 @@ Keep real workspaces, exports, runtime state, optional model downloads and priva
 Run the shared Python suite and the desktop adapter tests. For editor changes, use the actual native WebView and verify save/reopen, composed preview, and owned-process cleanup. [Verification commands](VERIFICATION.md)
 
 Desktop preview and input format playback depend on WebView2 media support. The complete composed preview uses FFmpeg. Use the GUI or the CLI for scalar speed per segment, timed accents, motion and transitions. Continuous source-time remapping is outside the current project schema.
+
+Selected-clip highlights use the same timeline frame as the approximate text and image layers, accounting for the clip's source trim and speed. Scrubbing outside the authored clip clears those layers. The composed preview draws highlights into the video and hides the editor's SVG drawing surface.
