@@ -35,17 +35,25 @@ async function motion(review, root) {
   await page.evaluate(() => { $('player').pause(); scrollTo({top:0,behavior:'instant'}); });
   await session.send('Page.startScreencast', {format:'jpeg',quality:81,maxWidth:1152,maxHeight:752,everyNthFrame:1});
   await delay(500);
+  await page.locator('#cg-bin-list .cg-bin-row').nth(1).click();
+  await page.waitForFunction(() => $('cg-source-video').readyState >= HTMLMediaElement.HAVE_METADATA);
+  await delay(450);
   await page.getByRole('button',{name:'Inspector',exact:true}).click();
   await delay(450);
-  await page.locator('#desktop-timeline-seek').evaluate(seek => {
-    seek.value = '72';
-    seek.dispatchEvent(new Event('input',{bubbles:true}));
+  const fraction = await page.evaluate(() => {
+    const start = clipFrames(clipTime(1));
+    const step = Math.min(12, Math.max(0,clipFrames(clips[1].duration)-1));
+    return (start + step) / clipFrames(total());
   });
+  const ruler = await page.locator('.cg-ruler').boundingBox();
+  await page.mouse.click(ruler.x + fraction * ruler.width, ruler.y + ruler.height / 2);
   await page.waitForFunction(() => selected === 1 && $('player').readyState >= 2);
   await delay(450);
   await page.getByRole('button',{name:'Inspector',exact:true}).click();
   await delay(500);
   await page.mouse.move(3,3);
+  const clipList = page.locator('.cg-clip-list');
+  if (await clipList.getAttribute('open') === null) await clipList.locator('summary').click();
   await page.locator('.media-card').nth(1).hover();
   await page.locator('#desktop-clip-card').waitFor();
   await delay(480);

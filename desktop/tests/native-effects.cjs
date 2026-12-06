@@ -155,7 +155,8 @@ async function saveCopy(page, folder) {
   await page.locator('#dialog-paths').fill(folder);
   await page.locator('#dialog-submit').click();
   // Save automatically reloads the published copy. This waits for both output and the UI receipt.
-  await page.waitForFunction(() => $('notice').textContent.includes('Project saved with its assets'));
+  await page.waitForFunction(expected => projectPath?.replaceAll('\\', '/') === expected,
+    path.join(folder,'project.json').replaceAll('\\', '/'));
   return JSON.parse(await fs.readFile(path.join(folder,'project.json'),'utf8'));
 }
 
@@ -172,7 +173,7 @@ async function main() {
   page.on('pageerror', error => pageErrors.push(error.message.replace(/#[A-Za-z0-9_-]+/g,'#[session]')));
   try {
     await page.locator('#desktop-effects-button').waitFor();
-    await page.waitForFunction(() => $('notice').textContent === 'Project opened.');
+    await page.waitForFunction(() => !!projectPath && clips.length === 2);
     const outline = page.locator('#annotation-preview');
     const player = page.locator('#player');
     await page.waitForFunction(() => $('player').readyState >= HTMLMediaElement.HAVE_METADATA);

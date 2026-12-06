@@ -22,16 +22,24 @@ async function run(exe, scratch, recipe, baseline) {
       if (new URL(event.request.url).pathname === '/media') mediaRequests++;
     });
     await page.evaluate(recipe => loadProject(recipe), recipe);
-    await page.locator('.media-card').first().waitFor();
+    await page.locator('#timeline-track .timeline-clip').first().waitFor();
+    if (!baseline) await page.locator('#cg-bin-list .cg-bin-row').first().waitFor();
     await delay(800);
     const openMediaRequests = mediaRequests;
     const result = await page.evaluate(async () => {
       const library = $('media-list');
       const count = clips.length;
-      const saved = library.children[0];
-      let added = 0;
-      const observer = new MutationObserver(list => { for (const change of list) added += change.addedNodes.length; });
-      observer.observe(library, {childList:true});
+      const timeline = $('timeline-track'), bin = $('cg-bin-list');
+      const firstClip = library.firstElementChild, firstPicture = timeline.firstElementChild, firstSource = bin?.firstElementChild;
+      let added = 0, addedPictures = 0, addedBinRows = 0;
+      const observer = new MutationObserver(list => {
+        for (const change of list) {
+          if (change.target === library) added += change.addedNodes.length;
+          else if (change.target === timeline) addedPictures += change.addedNodes.length;
+          else if (change.target === bin) addedBinRows += change.addedNodes.length;
+        }
+      });
+      for (const root of [library,timeline,bin].filter(Boolean)) observer.observe(root, {childList:true});
       const timings = [];
       for (let i=0; i<24; i++) {
         const index = (i * 13 + 1) % count;
@@ -41,8 +49,11 @@ async function run(exe, scratch, recipe, baseline) {
         await new Promise(resolve => setTimeout(resolve, 24));
       }
       observer.disconnect();
-      return {measurements:timings, addedSourceRows:added,
-        sameFirstRow:saved === library.children[0], selected, count};
+      return {measurements:timings, addedSourceRows:added, addedPictures, addedBinRows,
+        sameFirstRow:firstClip === library.firstElementChild,
+        sameFirstPicture:firstPicture === timeline.firstElementChild,
+        sameFirstSource:firstSource === bin?.firstElementChild,
+        binAssetCount:bin?.children.length ?? null, selected, count};
     });
     assert.equal(result.selected, (23 * 13 + 1) % result.count);
     assert.equal(result.count,72);
@@ -76,6 +87,9 @@ async function main() {
       sameFirstRow:values.every(item=>item.sameFirstRow)}];
   }));
   assert.ok(summary.desktop.addedSourceRows.every(x=>x===0) && summary.desktop.sameFirstRow);
+  assert.ok(results.filter(item=>!item.baseline).every(item=>item.addedPictures === 0 &&
+    item.sameFirstPicture && item.addedBinRows === 0 && item.sameFirstSource && item.binAssetCount === 1),
+  'Repeated timeline selections should reuse clip and media rows and keep one bin entry per source');
   assert.ok(median(summary.desktop.initialMediaRequests)<median(summary.baseline.initialMediaRequests));
   await fs.writeFile(path.join(root,'native-performance.json'),JSON.stringify({
     fixture:{clips:72,selectedPerRun:24,trialsPerUi:3,selectionIntervalMs:24},summary,results

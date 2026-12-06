@@ -36,19 +36,30 @@ async function fixtures(root) {
 const geometry = page => page.evaluate(() => {
   const box = selector => {
     const rect = document.querySelector(selector).getBoundingClientRect();
-    return {x:rect.x, y:rect.y, width:rect.width, height:rect.height};
+    return {x:rect.x, y:rect.y, width:rect.width, height:rect.height, bottom:rect.bottom};
   };
   return {
     height: innerHeight, width: innerWidth, documentWidth: document.documentElement.scrollWidth,
-    viewer: box('.preview-panel'), timeline: box('.timeline'), media: box('.library'),
+    viewer: box('#cg-program'), source: box('#cg-source'), media: box('.library'),
+    timeline: box('.timeline'), ruler: box('.cg-ruler'), pictureTrack: box('#timeline-track'),
     inspector: box('#desktop-inspector'),
   };
 });
 
 async function ready(page) {
-  await page.waitForFunction(() => window.VideoToolsDesktop && typeof config === 'object');
+  await page.waitForFunction(() => window.VideoToolsDesktop && window.CutgrainWorkbench && typeof config === 'object');
   await page.locator('#desktop-timeline-seek').waitFor();
 }
+function assertEditingArea(layout, label) {
+  assert.ok(layout.documentWidth <= layout.width, label + ' cannot scroll sideways');
+  assert.ok(layout.viewer.height >= 120, label + ' keeps the Program monitor on screen');
+  assert.ok(layout.timeline.y < layout.height && layout.ruler.height >= 24 &&
+    layout.ruler.y >= layout.timeline.y && layout.ruler.bottom <= layout.height,
+    label + ' keeps the entire time ruler on screen');
+  assert.ok(layout.pictureTrack.height > 0 && layout.pictureTrack.bottom <= layout.height,
+    label + ' keeps the picture lane on screen');
+}
+
 async function shot(page, root, name) {
   await page.screenshot({path: path.join(root, name), animations: 'disabled', timeout: 10000});
 }
@@ -64,6 +75,9 @@ async function main() {
   page.on('pageerror', error => pageErrors.push(error.message));
   try {
     await ready(page);
+    await page.setViewportSize({width:1360,height:820});
+    await page.getByRole('button',{name:'Import media',exact:true}).first().waitFor();
+    assert.equal(await page.locator('#cg-bin-list .cg-bin-row').count(),0);
     await shot(page, root, 'blank-window.png');
     await page.evaluate(p => window.VideoToolsDesktop.openProject(p), fixture.manifestPath);
     await page.waitForFunction(() => $('player').readyState >= HTMLMediaElement.HAVE_CURRENT_DATA);
@@ -74,15 +88,38 @@ async function main() {
     assert.equal(await page.locator('#canvas-size').inputValue(),'custom');
     assert.match(await page.locator('#canvas-size option:checked').innerText(),/192.*108/);
     const start = await geometry(page);
-    assert.ok(start.timeline.y < start.height - 70, 'The edit timeline should be visible under the viewer');
+    assertEditingArea(start, '1360 x 820');
+    assert.ok(start.source.width > 150 && start.source.x < start.viewer.x,
+      'Source and Program have separate monitors on desktop');
     const aligned = await page.evaluate(() => {
-      const rail = $('desktop-timeline-seek').getBoundingClientRect();
+      const rail = document.querySelector('.cg-ruler').getBoundingClientRect();
       const last = $('timeline-track').lastElementChild.getBoundingClientRect();
       return Math.abs(last.right - rail.right) < 3 &&
         Math.abs(last.left - (rail.left + rail.width / 2)) < 3;
     });
     assert.ok(aligned, 'Equal clip blocks should share the ruler scale');
     await shot(page, root, 'studio-window.png');
+
+    const sourceRows = page.locator('#cg-bin-list .cg-bin-row');
+    assert.equal(await sourceRows.count(),2);
+    const beforeSource = await page.evaluate(() => ({
+      frame: $('desktop-timeline-seek').value, selection: selected, source: $('player').dataset.source,
+    }));
+    await sourceRows.nth(1).click();
+    await page.waitForFunction(() => $('cg-source-name').textContent.includes('Western headland') &&
+      $('cg-source-video').readyState >= HTMLMediaElement.HAVE_METADATA);
+    const afterSource = await page.evaluate(() => ({
+      frame: $('desktop-timeline-seek').value, selection: selected, source: $('player').dataset.source,
+    }));
+    assert.deepEqual(afterSource,beforeSource,'Opening a bin item must not seek or select a timeline clip');
+
+    const divider = page.getByRole('separator',{name:'Timeline height'});
+    await divider.press('ArrowUp');
+    await page.waitForFunction(height => document.querySelector('.timeline').offsetHeight >= height + 12,
+      Math.round(start.timeline.height));
+    await divider.dblclick();
+    await page.waitForFunction(height => Math.abs(document.querySelector('.timeline').offsetHeight - height) < 2,
+      Math.round(start.timeline.height));
 
     const toggle = page.getByRole('button', {name:'Inspector', exact:true});
     await toggle.click();
@@ -100,6 +137,8 @@ async function main() {
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
     assert.ok(await page.locator('#clip-transition').evaluate(node => node === document.activeElement));
     await page.evaluate(() => scrollTo({top:0, behavior:'instant'}));
+    const clipList = page.locator('.cg-clip-list');
+    if (await clipList.getAttribute('open') === null) await clipList.locator('summary').click();
     const first = page.locator('.media-card').first();
     await first.scrollIntoViewIfNeeded();
     await page.mouse.move(3,3);
@@ -120,15 +159,10 @@ async function main() {
     assert.match(await page.locator('#desktop-clip-card').innerText(), /Harbor.+192 × 108/s);
     await shot(page, root, 'clip-hover.png');
 
-    const keys = await page.evaluate(() => {
-      const row = document.querySelector('.media-card');
-      const timeline = document.querySelector('.timeline-clip');
-      const seek = $('desktop-timeline-seek');
-      seek.value = '72';
-      seek.dispatchEvent(new Event('input', {bubbles:true}));
-      return {row: !!row, timeline: !!timeline};
-    });
-    assert.ok(keys.row && keys.timeline);
+    const ruler = page.locator('.cg-ruler');
+    const rulerBox = await ruler.boundingBox();
+    await page.mouse.click(rulerBox.x + rulerBox.width * 72 / 120, rulerBox.y + rulerBox.height / 2);
+    assert.equal(await page.locator('#timeline-track .timeline-clip').count(),2);
     await page.waitForFunction(() => selected === 1 && $('desktop-timeline-seek').value === '72' &&
       Math.abs($('player').currentTime - .2) < .055);
     await page.evaluate(async () => {
@@ -141,9 +175,16 @@ async function main() {
     });
     await page.waitForFunction(() => selected === 1 && $('player').readyState >= 2 &&
       Math.abs($('player').currentTime - .2) < .055);
-    await page.evaluate(() => { window.savedFirstRow = document.querySelector('.media-card'); });
+    await page.evaluate(() => {
+      window.savedRows = {
+        media: document.querySelector('.media-card'), picture: document.querySelector('.timeline-clip'),
+        bin: $('cg-bin-list').firstElementChild,
+      };
+    });
     await page.locator('.media-card').first().click();
-    assert.equal(await page.evaluate(() => document.querySelector('.media-card') === window.savedFirstRow), true);
+    assert.ok(await page.evaluate(() => window.savedRows.media === document.querySelector('.media-card') &&
+      window.savedRows.picture === document.querySelector('.timeline-clip') &&
+      window.savedRows.bin === $('cg-bin-list').firstElementChild), 'Rendered clip and bin rows remain stable on selection');
     assert.equal(await page.locator('#desktop-timeline-seek').inputValue(), '0');
 
     await page.locator('#desktop-recipe-button').click();
@@ -192,13 +233,24 @@ async function main() {
     await page.setViewportSize({width:1024,height:690});
     await page.evaluate(() => scrollTo(0,0));
     const compact = await geometry(page);
-    assert.ok(compact.documentWidth <= compact.width, 'Compact window cannot scroll sideways');
-    assert.ok(compact.timeline.y < compact.height - 70, 'Compact timeline stays visible');
+    assertEditingArea(compact, '1024 x 690');
+    assert.equal(compact.source.width,0,'Compact mode starts with Program visible');
+    await page.locator('#cg-view-source').click();
+    assert.equal(await page.locator('#cg-view-source').getAttribute('aria-pressed'),'true');
+    assert.ok((await geometry(page)).source.width > 0);
+    assert.equal((await geometry(page)).viewer.width,0);
+    await page.locator('#cg-view-program').click();
     await shot(page, root, 'studio-compact.png');
     await page.setViewportSize({width:390,height:720});
     await page.evaluate(() => scrollTo(0,0));
     const narrow = await geometry(page);
-    assert.ok(narrow.documentWidth <= narrow.width, 'Narrow layout cannot scroll sideways');
+    assertEditingArea(narrow, '390 x 720');
+    await page.locator('#cg-toggle-bin').click();
+    await page.locator('#cg-bin-list').waitFor();
+    assert.equal(await page.locator('#cg-toggle-bin').getAttribute('aria-expanded'),'true');
+    await page.locator('#cg-toggle-inspector').click();
+    assert.equal(await page.locator('#cg-toggle-bin').getAttribute('aria-expanded'),'false');
+    await page.locator('#cg-toggle-inspector').click();
     await page.locator('#desktop-effects-button').click();
     await page.locator('#desktop-effects-index input').fill('stock');
     await shot(page, root, 'narrow-effects.png');
@@ -208,8 +260,10 @@ async function main() {
     assert.equal(await page.locator('#editor').evaluate(el => getComputedStyle(el).transitionDuration), '0s');
     assert.deepEqual(pageErrors, []);
     const receipt = {geometry:{start,closed,compact,narrow}, passed:[
-      'repeated custom-canvas project loads', 'desktop, compact and narrow layouts', 'anchored inspector toggle', 'clip hover',
-      'frame-addressed source scrub and rapid retargeting', 'stable media rows', 'project metadata and one-frame caption end',
+      'repeated custom-canvas project loads', 'visible ruler and picture lane at 1360, 1024 and 390 pixels',
+      'independent Source and Program selection', 'compact monitor tabs and exclusive drawers',
+      'anchored inspector toggle and keyboard timeline resizing', 'clip hover',
+      'frame-addressed ruler scrub and rapid retargeting', 'stable clip and bin rows', 'project metadata and one-frame caption end',
       'unsaved recipe close and project-change guards', 'recipe syntax validation, no-clobber save and reopen', 'reduced motion'
     ]};
     await fs.writeFile(path.join(root,'native-layout.json'), JSON.stringify(receipt,null,2) + '\n');

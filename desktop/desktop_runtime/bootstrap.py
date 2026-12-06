@@ -136,12 +136,21 @@ class ToolJobs:
                 item["event"].set()
 
 
-def shell_handler(state, renderer, tool_jobs, command_catalog, recipes, caption_styles, model, web, projects, baseline_ui):
+def shell_handler(state, renderer, tool_jobs, command_catalog, recipes, caption_styles, model, web, projects, baseline_ui, data):
+    if __package__:
+        from .project_media import read_bin, write_bin
+    else:
+        from project_media import read_bin, write_bin
+
+    media_bins = data / "project-media"
     inherited = renderer.make_handler(state)
     extra_files = {
         "/desktop.css": "desktop.css", "/desktop.js": "desktop.js",
         "/editor-retention.js": "editor-retention.js", "/recipe.js": "recipe.js",
         "/command-tools.css": "command-tools.css", "/command-tools.js": "command-tools.js",
+        "/workbench.css": "workbench.css", "/workbench.js": "workbench.js",
+        "/source-monitor.js": "source-monitor.js", "/timeline-edits.js": "timeline-edits.js",
+        "/timeline-workbench.css": "timeline-workbench.css", "/timeline-workbench.js": "timeline-workbench.js",
     }
     injections = (
         '<link rel="stylesheet" href="/desktop.css">'
@@ -150,6 +159,12 @@ def shell_handler(state, renderer, tool_jobs, command_catalog, recipes, caption_
         '<script src="/editor-retention.js" defer></script>'
         '<script src="/recipe.js" defer></script>'
         '<script src="/command-tools.js" defer></script>'
+        '<link rel="stylesheet" href="/workbench.css">'
+        '<link rel="stylesheet" href="/timeline-workbench.css">'
+        '<script src="/timeline-edits.js" defer></script>'
+        '<script src="/workbench.js" defer></script>'
+        '<script src="/source-monitor.js" defer></script>'
+        '<script src="/timeline-workbench.js" defer></script>'
     )
 
     class DesktopHandler(inherited):
@@ -206,6 +221,14 @@ def shell_handler(state, renderer, tool_jobs, command_catalog, recipes, caption_
                 if not 0 < size <= 8 * 1024 * 1024:
                     raise ValueError("Choose a request between 1 byte and 8 MiB")
                 data = json.loads(self.rfile.read(size))
+                if route.path == "/api/desktop/media-bin":
+                    project = data["project"]
+                    if "entries" not in data:
+                        return self.json({"entries": read_bin(media_bins, project)})
+                    with state.lock:
+                        registered = set(state.files.values())
+                    write_bin(media_bins, project, data["entries"], registered)
+                    return self.json({"saved": True})
                 if route.path == "/api/desktop/tool-job":
                     return self.json(tool_jobs.start(data))
                 if route.path == "/api/desktop/tool-cancel":
@@ -291,7 +314,8 @@ def main():
                 raise
 
     state.job = editor_job
-    handler = shell_handler(state, renderer, tools, command_tools, recipes, caption_styles, model, args.web.resolve(), projects, args.baseline_ui)
+    handler = shell_handler(state, renderer, tools, command_tools, recipes, caption_styles, model,
+                            args.web.resolve(), projects, args.baseline_ui, data)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         server.daemon_threads = True
         print(json.dumps({"pid": os.getpid(), "port": server.server_port, "token": state.token}), flush=True)

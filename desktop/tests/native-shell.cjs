@@ -361,11 +361,18 @@ async function chooseVideo(page, values) {
   }
 }
 
+async function openActivity(page) {
+  const activity = page.locator('#cg-activity-toggle');
+  await activity.waitFor();
+  if (await activity.getAttribute('aria-expanded') === 'false') await activity.click();
+}
+
 async function runningConversion(page, app, file, output) {
   await pastePath(page, '#paste-convert', file);
   await chooseVideo(page, {format: 'mp4', codec: 'h265', size: 'landscape-1080', quality: '18',
     speed: '1', start: 0, end: ''});
   const request = await startConversion(page, output);
+  await openActivity(page);
   await page.locator('#cancel-job').waitFor();
   const children = await descendants(app.pid);
   assert.ok(children.some(row => row.Name.toLowerCase() === 'ffmpeg.exe'), 'The conversion must enter its encoder');
@@ -431,6 +438,7 @@ async function run(exe, root) {
     phase.video = {codec: stream.codec_name, audioCodec: 'opus', resolution: [stream.width, stream.height], duration, first, later};
 
     const downloadLink = page.getByRole('link', {name: 'Download file'});
+    await openActivity(page);
     await downloadLink.waitFor();
     const event = page.waitForEvent('download', {timeout: 9000});
     await downloadLink.click();
@@ -441,6 +449,7 @@ async function run(exe, root) {
     assert.equal(await fileDigest(dest), await fileDigest(output));
     phase.download = {suggestedFilename: download.suggestedFilename(), bytes: (await fs.stat(dest)).size, sha256: await fileDigest(dest)};
     await captureConverter(page, path.join(root, 'converter-video.png'));
+    if (await page.locator('#cg-hide-activity').isVisible()) await page.locator('#cg-hide-activity').click();
 
     await page.locator('#convert-kind').selectOption('audio');
     const videoEffects = page.locator('#converter details').filter({has: page.locator('#convert-effects')});
@@ -459,6 +468,7 @@ async function run(exe, root) {
     assert.ok(Math.abs(frequency - 880) < 10, 'Audio trim must keep the second source tone');
     phase.audio = {codec: audio.streams[0].codec_name, duration: Number(audio.format.duration), frequency};
     await captureConverter(page, path.join(root, 'converter-audio.png'));
+    if (await page.locator('#cg-hide-activity').isVisible()) await page.locator('#cg-hide-activity').click();
 
     const canceledFile = path.join(root, 'button-canceled.mp4');
     const running = await runningConversion(page, app, long, canceledFile);
@@ -476,13 +486,16 @@ async function run(exe, root) {
     review = await startNative(exe, path.join(root, 'confirm-close'));
     ({app, page} = review);
 
+    await page.locator('details.cg-import-more > summary').click();
     const importDialog = await usePicker(page, app, '#add-media', 'Add photos and videos', input);
+    await page.locator('details.cg-clip-list > summary').click();
     await page.locator('#media-list').getByText(path.basename(input), {exact: true}).waitFor();
     phase.pickers = {selectedMedia: importDialog};
     await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
     await page.screenshot({path: path.join(root, 'picker-import.png'), animations: 'disabled'});
     const exportFolder = path.join(root, 'chosen export folder');
     await fs.mkdir(exportFolder);
+    await page.locator('#cg-open-export').click();
     const folderDialog = await usePicker(page, app, '#choose-folder', 'Choose export folder', exportFolder);
     await page.waitForFunction(folder => $('export-folder').value.replaceAll('\\', '/') === folder,
       exportFolder.replaceAll('\\', '/'));

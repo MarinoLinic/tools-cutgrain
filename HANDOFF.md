@@ -17,11 +17,21 @@ Run `cargo test --locked --manifest-path rust/Cargo.toml`, then run `rust/tests/
 
 FilmCraft's typed trim commands and EffectCraft's editable presets informed the Cutgrain features. [FilmCraft trim engine](https://github.com/storytold/filmcraft/blob/23989089a960357861c916288e56ab96a2f21e93/crates/engine/src/trim.rs) and [EffectCraft draft preview](https://github.com/storytold/effectcraft/blob/d4b2392f40ff6a2f254d04b41ed9b50eb31bed3d/crates/ui-egui/src/panels/live_preview.rs) Both Cutgrain routes call `rust/src/project/plans.rs` for `roll_cut` and `set_effects`. The shared web editor submits an authenticated draft to `/api/edit-draft`, applies the accepted scope in memory, and saves through the existing portable manifest writer. The CLI continues to inspect, validate and publish with hash guards. Built-in recipes come from `video_tools/effect_templates.json`. Existing clip controls remain the direct way to set look, speed, transitions and timed accents.
 
+## Desktop editing workspace
+
+FilmCraft informed the distinct Source and Program monitors, persistent picture lane and ruler, and direct trim interactions. Cutgrain's layout is a desktop UI over the same project format. [Archived FilmCraft editing reference](https://github.com/storytold/filmcraft/blob/23989089a960357861c916288e56ab96a2f21e93/README.md#edit)
+
+- `workbench.js` composes the desktop panels, runs the Program transport, and commits validated timeline edits. Keep the existing controls and IDs so review, effects, and project loads retain their behavior.
+- `source-monitor.js` manages the Project media list, source clock and marked range. On Save, the desktop remembers unplaced sources and their marks in ignored `.local/desktop/data/project-media`. Those entries reference the original files on this machine. A portable project still contains the footage it uses. The CLI recipe remains authoritative.
+- `timeline-workbench.js` lays out a single sequence with an output-frame ruler. Overlays, captions, highlights and audio have display lanes. Clicking an item opens its existing inspector settings. Picture and the ruler stay visible while the other lanes scroll.
+- `timeline-edits.js` prepares split, edge trim and reorder drafts. Accept the existing validator's result before changing state. Keep user-owned metadata and absolute layer times. If a split would change an existing animated effect, it stops with the reason. Roll cuts still use the shared Rust edit operation.
+- Program can play the approximate cut immediately. Use a rendered preview to check the composed transitions, effects and audio mix. A seek outside a rendered review range returns to the editable timeline. Undo history covers timeline edits and resets when an Inspector change creates a new editing state.
+
 ## Architecture
 
 - `desktop/src/desktop.rs` creates the native Windows window and a Job for the renderer. Preserve the suspended start, PID check and handshake so closing or terminating the host releases the process tree.
 - `desktop/desktop_runtime/bootstrap.py` starts the same engine used by `vt.py`. It extends the existing local server and serializes desktop Tools commands with editor jobs. Forms come from the CLI parser. The host never ships a private project snapshot or a frozen copy of the renderer.
-- `web/` contains the shared editor. `desktop/desktop_web/` adds the Effects shelf, command forms, Recipe panel, source-row retention, and frame-based scrubbing. Maintain stable selectors, retained imported fields, and one frame clock for the preview and timeline.
+- `web/` contains the shared editor. `desktop/desktop_web/` adds the docked editing workspace, Effects shelf, command forms, Recipe panel, and frame-based scrubbing. The base loopback page remains available to development callers. Maintain stable selectors, retained imported fields, and one output-frame clock for Program and Timeline.
 - `video_tools/` owns validation, timing, media registration and rendering. The `project.json` schema remains authoritative. Clip duration is timeline duration. Source consumption equals duration multiplied by speed. An outgoing overlap reduces composed length. Clip and movie timed effects use their respective clocks.
 
 ## Continue safely

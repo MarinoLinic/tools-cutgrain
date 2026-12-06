@@ -21,19 +21,21 @@ With a preexisting Windows Store Python environment, keep the CLI environment an
 
 Run `vt gui --project project.json` or `& '.\Open Cutgrain.cmd' --project project.json` to open a saved edit. Use `python vt.py --help` for direct CLI access on a machine with the dependencies installed. The native host is Windows-only.
 
-## Edit and review
+## Edit a video
 
-**Roll cut** moves the boundary between the selected clip and the next one by one frame per press. The overall edit stays the same length and the next clip keeps its source out-point. **Review cut** renders the surrounding frames and sound. A move requires enough source footage and room for the existing transition and timed effects.
+1. **Import media** adds videos and stills to Project media. Open one in **Source**, then play it or enter its in and out times in seconds. Use **Mark in** and **Mark out** at the position you want.
+2. **Add to timeline** places the marked range at the end. Drag a source onto the timeline to insert its range at a cut. New clips start with hard cuts.
+3. Scrub the ruler in **Timeline** and watch **Program**. Use **Split** at the playhead, drag a clip edge to trim, or drag the middle to reorder. The **Trim** menu gives you the same options without dragging. Press **S** or **Ctrl+K** to split. **Undo** and **Redo** cover these timeline edits, and **Shortcuts** lists the keyboard controls.
+4. Select a clip to set its speed, framing, sound, and transition in **Inspector**. Click the band over a transition to open its settings. Use **Roll cut** for a one-frame adjustment that keeps the movie the same length.
+5. **Render preview** checks the full picture and audio mix. Then **Save project** and open **Export** to select a format and destination.
 
-Open **Effects / Effect recipes** for a starter such as Silver print, Warm bloom, or Chromatic hit. Adjust the settings, preview the draft, and apply it to the selected clip or the whole movie. Import or save the settings as JSON to reuse them. The same change is available through `vt apply`, and `vt effects --print-json` lists the templates. [CLI examples and effect fields](AI_USAGE.md#roll-cuts-and-effect-recipes)
+Use **Effects**, **Layers**, **Audio**, and **Review** in Inspector to work with recipes, overlays, captions, sound, and markers while keeping Program and Timeline available. Review opens wider for the rhythm waveform and timing controls. Select **Widen** to give any Inspector panel more room.
 
-Select a clip. In the Inspector, enter a **Speed (×)** between 0.25 and 4 and choose a **Transition to next clip**. In **Effects**, search for a look, a timed effect, a transition, or **velocity** to jump to the playback rate. Pick a timed effect and click **Add effect**. Velocity-style edits use separate timeline clips with their own playback rates. Split the source into segments in the project recipe for distinct rates. Camera keyframes adjust crop and motion.
+Effects can be edited directly for a clip or the whole movie. Load Silver print, Warm bloom, or Chromatic hit in **Effect recipes**, adjust the controls or JSON, and preview the draft before applying it. Export and import recipe JSON to reuse the settings. **Tools** exposes CLI command forms and **Recipe** shows the JSON project.
 
-Use **Render preview** to see timed effects and transitions with mixed audio. **Tools** exposes the CLI command forms and can load the currently saved project into a form. **Recipe** shows the JSON for advanced editing and copy-save.
+![Cutgrain's Source and Program monitors over the editing timeline](docs/screenshots/desktop-editor.png)
 
-![Cutgrain timeline showing roll trim and a rendered crossfade preview](docs/screenshots/desktop-editor.png)
-
-![Cutgrain effect recipes with editable controls and JSON](docs/screenshots/desktop-effects.png)
+![Cutgrain's effect recipe inspector alongside the rendered Program](docs/screenshots/desktop-effects.png)
 
 ## Terminal examples
 

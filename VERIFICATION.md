@@ -4,6 +4,14 @@ The shared engine suite passed 115 checks on Windows, including real encodes for
 
 A native edit saved and reopened custom rates of 1.23x and 0.83x, a directional shutter smear, and an RGB tear transition. The desktop preview and CLI render matched across all decoded video frames and audio samples at the same render settings. In the local compatibility audit, 55 valid existing projects round-tripped identically without changing any source manifests. Two already-invalid recipes were identified by the baseline validator.
 
+## Native editing workspace
+
+The installed desktop was exercised with separate Source and Program playback, source marks, insertion by dragging from Project media, frame scrubbing, split, trim, reorder and undo. The same fixture checked effect drafts and an export decoded to 255 video frames with AAC. Tagged footage, captions, timed effects, outlines, mixed sound, and original source bytes were checked after portable save. At narrow window sizes, monitor tabs and Inspector preserve access without moving the timeline below the viewport.
+
+The normal Windows launcher opened the redesigned editor and loaded the installed Rust library. The native workbench test also reopened a private unplaced source and its marks in a new process. Native parity opened and normalized 68 existing projects without modifying their manifests. Two additional projects failed baseline validation. The complete native effects registry exercised all 43 transitions, all 13 timed effects in clip and movie scopes, and 19 motion recipes. The audio and shell tests covered rhythm review, source and rendered playback, conversion, native file dialogs and cancellation.
+
+Run the structural edit checks with `node --test desktop/tests/timeline-edits.test.cjs`. The native layout, sound, effect, shell, performance and soak scripts under `desktop/tests` cover the existing features in this workspace.
+
 ## Cutgrain timeline and recipes
 
 The installed Windows editor moved a cut from frame 42 to frames 41 and 43 at 30 fps. It retained the 78-frame project length, crossfade duration and incoming effect position with the next clip at 1.5x speed. Cut review rendered 18 video frames with AAC. A custom effect draft rendered and played without changing the editable recipe. Visual effect controls and JSON updated each other. Imported movie effects and clip recipe edits survived portable save and reopen. A roll with insufficient source footage was rejected without mutating the project.
@@ -55,6 +63,8 @@ With a built Windows desktop app and Playwright installed, run the native checks
 
 ```powershell
 $exe = '.\.local\desktop\cutgrain.exe'
+node desktop/tests/native-workbench.cjs $exe .local/workbench-check
+node desktop/tests/native-layout.cjs $exe .local/layout-check
 node desktop/tests/native-effects.cjs .local/effects-check $exe
 node desktop/tests/native-shell.cjs $exe .local/shell-check
 ```

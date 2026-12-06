@@ -17,6 +17,7 @@
       return api(path.slice('/api/'.length), body);
     },
     currentProject: () => projectPath,
+    setInspector,
     async openProject(path) {
       const previousClips = clips;
       await loadProject(path);
@@ -146,9 +147,10 @@
   function jump(action, option) {
     (action.converter ? converterTab : editorTab).click();
     const target = document.querySelector(action.target);
+    if (target) window.CutgrainWorkbench?.reveal(target);
     if (!target || target.closest('[hidden]')) {
       notice(action.clip ? 'Add and select a clip to use those controls.' : 'These controls are unavailable for the current edit.', true);
-      $('add-media').focus();
+      ($('cg-import') || $('add-media')).focus();
       return;
     }
     if (inspector.contains(target)) setInspector(true);

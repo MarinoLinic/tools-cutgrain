@@ -18,10 +18,10 @@
   };
 
   const sourceLoad = loadProject;
-  loadProject = async path => {
+  loadProject = async (path, options) => {
     if (window.VideoToolsRecipe && !window.VideoToolsRecipe.confirmDiscard()) return;
     const oldClips = clips;
-    await sourceLoad(path);
+    await sourceLoad(path, options);
     if (clips === oldClips || !projectPath) return;
     const loaded = recentLoads.get(projectPath);
     if (!loaded) return;
@@ -253,10 +253,12 @@
   let frameRequest = null;
 
   function showFrame(value) {
+    const previous = frame;
     frame = Math.min(Math.max(0, length - 1), Math.max(0, Math.round(value)));
     seek.value = String(frame);
     seekClock.value = time(frame / canvas.fps);
     seek.setAttribute('aria-valuetext', seekClock.value + ', frame ' + frame);
+    if (frame !== previous) document.dispatchEvent(new Event('cutgrain:frame'));
   }
 
   function flushSourceSeek() {
@@ -270,7 +272,7 @@
     if (wantedSource) setTimeout(flushSourceSeek, 0);
   });
   player.addEventListener('timeupdate', () => {
-    if (scrubbing || frameRequest !== null || !length || player.hidden) return;
+    if (scrubbing || frameRequest !== null || !length || player.hidden || window.CutgrainWorkbench?.isPlayingLive()) return;
     if (renderedRevision === revision && player.dataset.rendered) {
       showFrame((renderedSelection?.start || 0) * canvas.fps + player.currentTime * canvas.fps);
     } else if (clips[selected]?.id === player.dataset.source && !player.paused) {
@@ -283,10 +285,19 @@
   function seekTo(value) {
     if (!length) return;
     showFrame(value);
-    const composed = renderedRevision === revision && player.dataset.rendered;
+    let composed = renderedRevision === revision && player.dataset.rendered;
     const origin = clipFrames(renderedSelection?.start || 0);
     const end = composed && renderedSelection ? clipFrames(renderedSelection.end) : length;
-    if (composed) showFrame(Math.max(origin, Math.min(end - 1, frame)));
+    if (composed && (frame < origin || frame >= end)) {
+      // A rendered range has finite coverage. Resume the live sequence beyond it.
+      composed = false;
+      renderedRevision = -1;
+      renderedSelection = null;
+      delete player.dataset.rendered;
+      delete player.dataset.source;
+      player.pause();
+      renderPreview();
+    }
     let index = starts.findLastIndex(start => start <= frame);
     if (index < 0) index = 0;
     scrubbing = true;
@@ -304,6 +315,7 @@
         } else {
           wantedSource = null;
         }
+        renderPreviewLayers(frame / canvas.fps);
       }
     } finally {
       scrubbing = false;
@@ -311,6 +323,7 @@
   }
 
   seek.addEventListener('input', () => {
+    window.CutgrainWorkbench?.pauseProgram();
     const value = Number(seek.value);
     seekClock.value = time(value / canvas.fps);
     if (frameRequest !== null) cancelAnimationFrame(frameRequest);
@@ -351,6 +364,22 @@
     seek.max = String(Math.max(0, cursor - 1));
     seek.disabled = !cursor;
     showFrame(frame);
+  };
+
+  window.CutgrainEditorState = {
+    timelineFrame: () => frame,
+    displayFrame: showFrame,
+    seek(value) {
+      if (frameRequest !== null) cancelAnimationFrame(frameRequest);
+      frameRequest = null;
+      seekTo(value);
+    },
+    clipWithRecipe(source, raw) {
+      const result = {...source, ...raw, key: raw.key, audio: source.audio, settings: raw.audio,
+        id: source.id, image: source.image, video: source.video, sourceDuration: source.sourceDuration};
+      sourceClips.set(result, raw);
+      return result;
+    }
   };
 
   const sourceSummary = renderSummary;

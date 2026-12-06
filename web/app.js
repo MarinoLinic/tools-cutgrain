@@ -9,6 +9,7 @@ let effects = {}, overlays = [], audioTracks = [], annotations = [], markers = [
 let rhythmGrid = null;
 let addingGraphic = false;
 let assetPreviewMarkup = '';
+let textPreviewMarkup = '';
 let previewedVideo = null;
 let previewedSourceStart = 0;
 let editDraftPending = false;
@@ -145,8 +146,12 @@ async function commitRoll(index, deltaFrames) {
     op: 'roll_cut', target: {collection: 'clips', index: index + 1}, delta_frames: deltaFrames
   });
   for (const i of [index, index + 1]) {
-    const {duration, start, keyframes, effects: editedEffects} = accepted.clips[i];
-    Object.assign(clips[i], {duration, start, keyframes, effects: editedEffects});
+    if (window.CutgrainEditorState) {
+      clips[i] = window.CutgrainEditorState.clipWithRecipe(clips[i], accepted.clips[i]);
+    } else {
+      const {duration, start, keyframes, effects: editedEffects} = accepted.clips[i];
+      Object.assign(clips[i], {duration, start, keyframes, effects: editedEffects});
+    }
   }
   changed();
   renderMedia();
@@ -710,6 +715,7 @@ function earlierCheckedExport() {
     ? previousEncoded : null;
 }
 function openRhythmEncoded(at, showEarlier = false) {
+  window.CutgrainWorkbench?.showProgram(true);
   const check = showEarlier ? earlierCheckedExport() : rhythm.encoded;
   if (!check?.report) return;
   const player = $('player');
@@ -1211,13 +1217,15 @@ function selectedClipPreviewTime() {
   if (frame < 0 || frame >= Math.max(1, clipFrames(c.duration))) return null;
   return clipTime(selected) + frame / canvas.fps;
 }
-function renderPreviewLayers() {
+function renderPreviewLayers(when) {
+  if (when instanceof Event && window.CutgrainWorkbench?.isPlayingLive()) return;
   const layer = $('text-preview');
   if (layer.hidden) return;
-  const at = selectedClipPreviewTime();
+  const at = typeof when === 'number' ? when : selectedClipPreviewTime();
   renderAnnotationPreview(at);
   if (at === null) {
     assetPreviewMarkup = '';
+    textPreviewMarkup = '';
     $('asset-preview').replaceChildren();
     layer.replaceChildren();
     return;
@@ -1230,13 +1238,17 @@ function renderPreviewLayers() {
   }
   const previewWidth = $('preview-frame').clientWidth || 300;
   const captionFaces = { 'story-serif':'Constantia, Georgia, serif', 'reading-serif':'Cambria, Georgia, serif', 'caption-sans':'Segoe UI, sans-serif', 'pixel-mono':'Consolas, monospace' };
-  layer.innerHTML = texts.filter(t => t.text && t.start <= at+1e-7 && (t.end == null || at < t.end))
+  const words = texts.filter(t => t.text && t.start <= at+1e-7 && (t.end == null || at < t.end))
     .map(t => {
       const face = captionFaces[t.font_face];
       const outline = t.stroke_ratio ? `;-webkit-text-stroke:${t.stroke_ratio*1.6}em ${esc(t.stroke_color || '#171019')};paint-order:stroke fill` : '';
       const style = `${face ? `;font-family:${face}` : ''}${outline}${t.balance_lines?';text-wrap:balance':''}`;
       return `<div class="overlay-preview ${t.box?'box':''}" style="left:${(t.x??.5)*100}%;top:${t.y*100}%;width:${t.width*100}%;font-size:${Math.max(6,t.size*previewWidth/canvas.width)}px;color:${esc(t.color || '#ffffff')}${style}">${esc(t.text)}</div>`;
     }).join('');
+  if (words !== textPreviewMarkup) {
+    textPreviewMarkup = words;
+    layer.innerHTML = words;
+  }
 }
 async function addPaths(paths, kind='media') {
   if (!paths.length) return;
@@ -1364,6 +1376,7 @@ async function startJob(data, preview=false) {
   const job = await api('start', data);
   currentJob = job.id;
   $('job-panel').hidden=data.kind==='rhythm'; $('job-result').replaceChildren(); $('job-message').textContent='';
+  if (data.kind !== 'rhythm') window.CutgrainWorkbench?.showActivity();
   $('cancel-job').hidden=false; $('cancel-job').disabled=false;
   $('convert-button').disabled=true;
   renderSummary();
@@ -1410,6 +1423,7 @@ async function startJob(data, preview=false) {
         else notice('Mask saved. The edit changed; attach the saved mask path to the intended overlay.');
       }
       if(['render','preview'].includes(data.kind)&&['mp4','webm','mov'].includes(ext)&&revision===jobRevision) {
+        window.CutgrainWorkbench?.showProgram(preview);
         renderedSelection = r.selection ?? null;
         $('player').src=mediaURL(r.id);$('player').dataset.rendered='true';delete $('player').dataset.source;
         $('player').onloadedmetadata=null;
@@ -1419,8 +1433,11 @@ async function startJob(data, preview=false) {
           ? `${time(r.selection.start)} – ${time(r.selection.end)}`
           : preview?'Rendered preview':'Exported movie';
         if (data.draft) $('preview-label').prepend('Effect draft \u00b7 ');
-        $('player').playbackRate=1;$('player').volume=1;
+        $('player').playbackRate=1;
+        if (window.CutgrainWorkbench) window.CutgrainWorkbench.applyProgramVolume();
+        else $('player').volume=1;
         if(data.kind==='preview') $('preview-frame').scrollIntoView({block:'center'});
+        if (preview) window.CutgrainWorkbench?.hideActivity();
       } else if(data.kind==='render'&&ext==='gif') {
         $('still').src=mediaURL(r.id);$('still').hidden=false;$('player').pause();$('player').hidden=true;$('text-preview').hidden=true;
         $('annotation-preview').setAttribute('hidden', '');
@@ -1605,12 +1622,12 @@ async function init() {
   act('add-music',()=>choose('audio','audio'));
   act('remove-music',()=>{music=null;renderMusic();changed();});
   act('open-project',()=>choose('project'));
-  act('save-project',()=>dialog('Save project folder','Copies your assets into this folder and saves project.json. Exports go in its exports folder.',projectPath?projectPath.replace(/[\\/][^\\/]+$/,''):outputPath(config.projects,'my-movie'),async folder=>{await api('validate',{project:project()}); let r; try {r=await api('save-bundle',{project:project(),folder});} catch(e){if(!e.message.startsWith('Project exists:')||!confirm('Save changes and keep a backup of the previous project file?'))throw e;r=await api('save-bundle',{project:project(),folder,overwrite:true});} dirty=false; await loadProject(r.files[0]); notice('Project saved with its assets.');}));
+  act('save-project',()=>dialog('Save project folder','Copies your assets into this folder and saves project.json. Exports go in its exports folder.',projectPath?projectPath.replace(/[\\/][^\\/]+$/,''):outputPath(config.projects,'my-movie'),async folder=>{await api('validate',{project:project()}); let r; try {r=await api('save-bundle',{project:project(),folder});} catch(e){if(!e.message.startsWith('Project exists:')||!confirm('Save changes and keep a backup of the previous project file?'))throw e;r=await api('save-bundle',{project:project(),folder,overwrite:true});} dirty=false; await loadProject(r.files[0], {continueSession: true}); notice('Project saved with its assets.');}));
   act('new-project',()=>{if(dirty&&!confirm('Discard the current unsaved edits and start a new project?'))return;clips=[];texts=[];music=null;effects={};overlays=[];annotations=[];renderAnnotations();audioTracks=[];renderSounds();renderEffectControls('global-effects',effects);renderOverlays();selected=-1;markers=[];rhythmGrid=null;showRhythmGrid();resetTimelineReview();projectPath=null;dirty=false;revision++;$('export-folder').value=config.exports;$('export-name').value='my-movie.mp4';$('export-format').value='mp4';$('export-codec').value='h264';$('export-quality').value='20';$('export-audio-bitrate').value='192';renderMedia();renderTexts();renderMusic();renderInspector();renderPreview();$('save-project').textContent='Save project';});
   act('load-example',async()=>{const r=await api('example',{});await loadProject(r.path);});
-  act('move-left',()=>{if(selected>0){[clips[selected-1],clips[selected]]=[clips[selected],clips[selected-1]];selected--;changed();renderMedia();renderInspector();}});
-  act('move-right',()=>{if(selected<clips.length-1){[clips[selected+1],clips[selected]]=[clips[selected],clips[selected+1]];selected++;changed();renderMedia();renderInspector();}});
-  act('remove-clip',()=>{clips.splice(selected,1);selected=Math.min(selected,clips.length-1);changed();renderMedia();renderInspector();renderPreview();});
+  act('move-left',()=>{if(selected>0){if(window.CutgrainWorkbench)return window.CutgrainWorkbench.perform('move',selected,selected-1);[clips[selected-1],clips[selected]]=[clips[selected],clips[selected-1]];selected--;changed();renderMedia();renderInspector();}});
+  act('move-right',()=>{if(selected<clips.length-1){if(window.CutgrainWorkbench)return window.CutgrainWorkbench.perform('move',selected,selected+1);[clips[selected+1],clips[selected]]=[clips[selected],clips[selected+1]];selected++;changed();renderMedia();renderInspector();}});
+  act('remove-clip',()=>{if(window.CutgrainWorkbench)return window.CutgrainWorkbench.perform('remove',selected);clips.splice(selected,1);selected=Math.min(selected,clips.length-1);changed();renderMedia();renderInspector();renderPreview();});
   const fields={'clip-duration':'duration','clip-start':'start','clip-volume':'volume','clip-motion':'motion','clip-fit':'fit'};
   Object.entries(fields).forEach(([id,key])=>$(id).addEventListener('input',()=>{if(!clips[selected]||$(id).value==='')return;clips[selected][key]=['motion','fit'].includes(key)?$(id).value:num(id);changed();renderMedia();if(key==='volume')$('clip-volume-value').textContent=Math.round(clips[selected].volume*100)+'%';}));
   $('clip-speed').onchange = () => {
@@ -1884,7 +1901,7 @@ function renderAnnotationPreview(at = selectedClipPreviewTime()) {
   svg.classList.toggle('drawing',drawingOutline);
 }
 function initOutlineDrawing() {
-  act('draw-outline',()=>{if(!clips.length)throw new Error('Add a video or picture first.');if(annotations.length>=64)throw new Error('Use at most 64 outlines.');drawingOutline=!drawingOutline;if(drawingOutline){renderedRevision=-1;renderPreview();}outlinePoints=[];$('draw-outline').textContent=drawingOutline?'Cancel drawing':'Draw outline';$('drawing-hint').hidden=!drawingOutline;renderAnnotationPreview();$('preview-frame').scrollIntoView({block:'center'});});
+  act('draw-outline',()=>{if(!clips.length)throw new Error('Add a video or picture first.');if(annotations.length>=64)throw new Error('Use at most 64 outlines.');drawingOutline=!drawingOutline;if(drawingOutline){window.CutgrainWorkbench?.showProgram(true);renderedRevision=-1;renderPreview();}outlinePoints=[];$('draw-outline').textContent=drawingOutline?'Cancel drawing':'Draw outline';$('drawing-hint').hidden=!drawingOutline;renderAnnotationPreview();$('preview-frame').scrollIntoView({block:'center'});});
   const svg=$('annotation-preview');let pointer=null;
   const point=e=>{const r=svg.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))];};
   svg.addEventListener('pointerdown',e=>{if(!drawingOutline)return;e.preventDefault();$('player').pause();pointer=e.pointerId;svg.setPointerCapture(pointer);outlinePoints=[point(e)];});

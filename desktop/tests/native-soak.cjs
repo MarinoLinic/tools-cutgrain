@@ -51,11 +51,18 @@ async function main() {
     while (Date.now() < expectedEnd || receipt.cycles === 0) {
       const cycle = receipt.cycles;
       const edit = edits[cycle % edits.length];
+      await page.evaluate(file => window.VideoToolsDesktop.openProject(file), edit.file);
+      const disclosure = page.locator('.cg-clip-list');
+      if (await disclosure.getAttribute('open') === null) await disclosure.locator('summary').click();
+      const bin = page.locator('#cg-bin-list .cg-bin-row');
+      assert.equal(await bin.count(),1);
+      await bin.first().click();
       const result = await page.evaluate(async data => {
-        await window.VideoToolsDesktop.openProject(data.file);
         const seek = $('desktop-timeline-seek');
         const resetFrame = Number(seek.value);
         const first = $('media-list').firstElementChild;
+        const picture = $('timeline-track').firstElementChild;
+        const source = $('cg-bin-list').firstElementChild;
         for (let i=0; i<data.count; i++) {
           const index = (i * 3 + 1) % data.count;
           $('media-list').children[index].click();
@@ -64,7 +71,10 @@ async function main() {
         seek.dispatchEvent(new Event('input',{bubbles:true}));
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         return {resetFrame, selected, fps:canvas.fps, rowCount:$('media-list').children.length,
-          provenance:project().provenance.fixture, customOptions:$('canvas-size').querySelectorAll('option[value=custom]').length, stable:first === $('media-list').firstElementChild};
+          provenance:project().provenance.fixture,
+          customOptions:$('canvas-size').querySelectorAll('option[value=custom]').length,
+          stable:first === $('media-list').firstElementChild && picture === $('timeline-track').firstElementChild &&
+            source === $('cg-bin-list').firstElementChild};
       }, edit);
       assert.equal(result.resetFrame,0);
       assert.equal(result.selected,2);
@@ -95,6 +105,8 @@ async function main() {
           $('player').readyState >= HTMLMediaElement.HAVE_METADATA);
         assert.ok(await page.evaluate(() => $('player').duration >= 1.99));
         receipt.previews++;
+        const dismiss = page.locator('#cg-hide-activity');
+        if (await dismiss.isVisible()) await dismiss.click();
       }
 
       receipt.cycles++;

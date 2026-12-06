@@ -95,8 +95,9 @@ async function checkLooks(page, config, tested) {
   await page.locator('#convert-kind').selectOption('convert');
   await page.locator('#convert-effects').waitFor({state:'visible'});
   tested.disabled.push('Converter audio-only mode hides picture looks');
-  await page.locator('#edit-tab').click();
+  await jump(page,'Clip','Color & looks');
   await page.locator('#clip-effects select[data-fx="preset"]').selectOption('screen-print');
+  await jump(page,'Movie','Color & looks');
   await page.locator('#global-effects select[data-fx="preset"]').selectOption('halation');
 }
 
@@ -138,6 +139,8 @@ async function checkClipOptions(page, config, tested) {
     tested.transitions.push(id);
   }
   await transition.selectOption('impulse-wrapped-zoom');
+  const clipList = page.locator('details.cg-clip-list');
+  if (await clipList.getAttribute('open') === null) await clipList.locator('summary').click();
   await page.locator('#media-list [data-select="1"]').click();
   assert.ok(await transition.isDisabled());
   await page.locator('#last-clip-note').waitFor();

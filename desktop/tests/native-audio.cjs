@@ -106,9 +106,17 @@ async function main(){
   const capture=async (filename)=>page.screenshot({path:path.join(scratch,filename),animations:'disabled'});
   const click=selector=>page.locator(selector).click();
   const fill=(selector,value)=>page.locator(selector).fill(String(value));
+  const openPanel=async name=>{
+    const dismiss=page.locator('#cg-hide-activity');
+    if (await dismiss.isVisible()) await dismiss.click();
+    const tab=page.locator('#cg-tab-'+name);
+    if (!await tab.isVisible()) await click('#cg-toggle-inspector');
+    await tab.click();
+  };
   try{
     await page.locator('#desktop-effects-button').waitFor();
-    await page.waitForFunction(()=>document.getElementById('notice')?.textContent==='Project opened.');
+    await page.waitForFunction(()=>!!projectPath && clips.length===2 && !!music);
+    await openPanel('review');
     await click('#rhythm-review > summary');
     const analysis=await useJob(page,'#rhythm-analyze');
     await page.locator('#rhythm-result').waitFor();
@@ -146,6 +154,7 @@ async function main(){
     await capture('rhythm-audit.png');
     checks.push('Created a cut cue at frame 96 and confirmed its timing in the visible audit');
 
+    await openPanel('audio');
     await click('#paste-sound');
     await fill('#dialog-paths',[fixture.voice,fixture.sfx].join('\n'));
     await click('#dialog-submit');
@@ -157,6 +166,7 @@ async function main(){
     await sfx.locator('[data-sound-key=start]').fill('4');
     await sfx.locator('[data-sound-key=duration]').fill('0.5');
     await page.locator('#music-duck').check();
+    await openPanel('layers');
     await click('#import-captions');
     await fill('#dialog-paths','1\n00:00:01,000 --> 00:00:03,000\nFollow the coastline.');
     await page.locator('#caption-style').selectOption('pixel');
@@ -171,6 +181,7 @@ async function main(){
     assert.deepEqual([project.texts[0].start,project.texts[0].end],[1,3]);
     checks.push('Added timed narration and bell sound, enabled music ducking, and imported a styled SRT cue');
 
+    await openPanel('review');
     const range=await useJob(page,'#preview-marker');
     assert.equal(range.review.marker.label,'Harbor cut');
     assert.deepEqual([range.selection.start_frame,range.selection.end_frame],[60,180]);
@@ -181,6 +192,7 @@ async function main(){
     await click('#range-focal-guides');
     assert.equal(await page.locator('#range-focal-guides').getAttribute('aria-pressed'),'true');
     await capture('marker-range.png');
+    await openPanel('review');
     await fill('#range-start',1.5); await fill('#range-end',3.5);
     const explicit=await useJob(page,'#preview-range');
     assert.deepEqual([explicit.selection.start_frame,explicit.selection.end_frame],[36,84]);
@@ -190,15 +202,19 @@ async function main(){
 
     const bundle=path.join(scratch,'Harbor audio saved');
     await click('#save-project'); await fill('#dialog-paths',bundle); await click('#dialog-submit');
-    await page.waitForFunction(()=>$('notice').textContent.includes('Project saved with its assets'));
+    await page.waitForFunction(expected => projectPath?.replaceAll('\\', '/') === expected,
+      path.join(bundle,'project.json').replaceAll('\\', '/'));
     const disk=JSON.parse(await fs.readFile(path.join(bundle,'project.json'),'utf8')), reloaded=await liveProject(page);
     assert.equal(disk.music.duck,true); assert.deepEqual(disk.rhythm_grid,project.rhythm_grid);
     assert.deepEqual(reloaded.markers,project.markers); assert.deepEqual(trackTiming(reloaded),trackTiming(project));
     assert.equal(reloaded.texts[0].font_face,'pixel-mono'); assert.equal(reloaded.music.duck,true);
 
+    await openPanel('export');
     const ducked=await useJob(page,'#export-button');
     await page.waitForFunction(()=>$('job-title').textContent==='Complete');
+    await openPanel('audio');
     await page.locator('#music-duck').uncheck();
+    await openPanel('export');
     await fill('#export-name','harbor-reference.mp4');
     const reference=await useJob(page,'#export-button');
     await page.waitForFunction(()=>$('job-title').textContent==='Complete');
