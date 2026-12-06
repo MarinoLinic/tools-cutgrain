@@ -4,11 +4,17 @@ The shared engine suite passed 115 checks on Windows, including real encodes for
 
 A native edit saved and reopened custom rates of 1.23x and 0.83x, a directional shutter smear, and an RGB tear transition. The desktop preview and CLI render matched across all decoded video frames and audio samples at the same render settings. In the local compatibility audit, 55 valid existing projects round-tripped identically without changing any source manifests. Two already-invalid recipes were identified by the baseline validator.
 
+A fresh source checkout passed the JavaScript and desktop adapter tests, made a synthetic project from the terminal, and decoded the complete output. The Windows setup built Cutgrain and the Rust core from their lockfiles and packaged the matching WebView2 loader. The built Rust CLI inspected the synthetic cut.
+
+The freshly built Windows app passed the native live-overlay test with the configured regular Python runtime. A 29-minute run of the installed editor completed 132 project-load and edit cycles and 12 composed previews. Each cycle exercised live picture layers. The app closed normally, and all sampled processes in its tree exited.
+
 ## Native editing workspace
 
 The installed desktop was exercised with separate Source and Program playback, source marks, insertion by dragging from Project media, frame scrubbing, split, trim, reorder and undo. The same fixture checked effect drafts and an export decoded to 255 video frames with AAC. Tagged footage, captions, timed effects, outlines, mixed sound, and original source bytes were checked after portable save. At narrow window sizes, monitor tabs and Inspector preserve access without moving the timeline below the viewport.
 
 The normal Windows launcher opened the redesigned editor and loaded the installed Rust library. The native workbench test also reopened a private unplaced source and its marks in a new process. Native parity opened and normalized 68 existing projects without modifying their manifests. Two additional projects failed baseline validation. The complete native effects registry exercised all 43 transitions, all 13 timed effects in clip and movie scopes, and 19 motion recipes. The audio and shell tests covered rhythm review, source and rendered playback, conversion, native file dialogs and cancellation.
+
+On a 72-clip edit from one repeated source, opening requested media 73 times in the base editor and twice in the desktop workspace. The median selection handler time dropped from 183.9 ms to 5.9 ms over three alternating trials per layout, with 24 selections each. The desktop reused its timeline and bin rows across those selections.
 
 The layered edit used two overlapping picture layers and two independent audio tracks. The 219-frame desktop export confirmed the expected overlay order and both audio tones. Two additional 120-frame CLI exports verified alpha blending, picture order, precise overlay boundaries, and sound before and after a keyed timing plan. The original manifests and sources remained byte-identical.
 
@@ -30,7 +36,7 @@ A synthetic two-clip native test exercised timed highlights across a cut with tw
 
 The native CLI runs 20 media and project commands. The Windows editor used the same Rust project validator, presets, and effect builders during the effects and audio acceptance runs. All 31 command forms completed through the desktop job API, including cancellation, restore, map rendering, and recording recovery. Read-only native opening matched the original normalized recipes for all 55 valid saved projects. Two baseline-invalid recipes stayed outside that comparison.
 
-The Rust tests exercise exact effect and transition expressions, existing project normalization, frame clocks, guarded plans, and the same OS writer locks as Python. The differential tools compare decoded output, preserve source manifests, and test the native and compatibility routes. Batch conversion rejects any destination that resolves to a batch input before jobs start.
+The Rust tests exercise exact effect and transition expressions, existing project normalization, frame clocks, guarded plans, and the same OS writer locks as Python. On Windows, all 39 standard checks and the separate opt-in check for cancelling an active audio render passed. The differential tools compare decoded output, preserve source manifests, and test the native and compatibility routes. Batch conversion rejects any destination that resolves to a batch input before jobs start.
 
 To reproduce the Windows migration checks, build the release core, run the Rust tests, then run the differential benchmark in a fresh scratch directory.
 
