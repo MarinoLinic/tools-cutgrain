@@ -7,12 +7,22 @@ const {startNative, quitNative} = require('./native-harness.cjs');
 
 async function fixtures(root, source) {
   const values = [];
-  for (const [i, fps, count] of [[0, 24, 4], [1, 60, 12]]) {
+  for (const [i, fps, count] of [[0, 24, 4], [1, 60, 12], [2, 30, 18]]) {
     const value = {version:1,canvas:{width:192,height:108,fps,fit:'contain'},
       clips:Array.from({length:count}, (_, id) => ({path:source,duration:.5,start:.1,
         transition:{type:'cut'},name:'Shot ' + (id + 1)})),
+      overlays:[
+        {path:source,start:.08,end:.92,source_start:.1,width:.36,x:.05,y:.08,name:'First inset'},
+        {path:source,start:.54,end:1.75,source_start:.18,width:.29,x:.95,y:.12,name:'Second inset'}
+      ],
       texts:[{text:i ? 'Western headland' : 'Harbor study',start:.1,end:.8,y:.83,size:15}],
       provenance:{fixture:i}};
+    if (i === 2) {
+      for (let layer = 0; layer < 16; layer++) {
+        const start = 2.05 + layer * .36;
+        value.overlays.push({path:source,start,end:start + .32,width:.33,name:'Review layer ' + (layer + 1)});
+      }
+    }
     const file = path.join(root,'soak-edit-'+i+'.json');
     await fs.writeFile(file,JSON.stringify(value),{flag:'wx'});
     values.push({file,fps,count});
@@ -44,6 +54,7 @@ async function main() {
   const started = Date.now();
   const expectedEnd = started + minutes * 60_000;
   const receipt = {pid:review.app.pid,startedUtc:new Date(started).toISOString(),targetMinutes:minutes,cycles:0,previews:0,
+    layeredPasses:0,
     checkpoints:[],complete:false};
   const json = path.join(work,'soak.json');
   try {
@@ -80,10 +91,34 @@ async function main() {
       assert.equal(result.selected,2);
       assert.equal(result.fps,edit.fps);
       assert.equal(result.rowCount,edit.count);
-      assert.equal(result.provenance,cycle%2);
+      assert.equal(result.provenance,cycle%edits.length);
       assert.equal(result.stable,true);
       assert.equal(result.customOptions,1, 'Custom canvas options must not accumulate');
       receipt.customCanvasOptions = result.customOptions;
+      const activeLayers = await page.evaluate(async () => {
+        const workbench = window.CutgrainWorkbench;
+        const counts = [];
+        for (const seconds of [.66, 1.25, 1.92]) {
+          workbench.seek(Math.round(seconds * canvas.fps));
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const active = [...document.querySelectorAll('#asset-preview video')];
+          counts.push({actual: active.length, muted: active.every(node => node.muted && node.paused)});
+        }
+        return counts;
+      });
+      assert.deepEqual(activeLayers.map(item => item.actual), [2, 1, 0]);
+      assert.ok(activeLayers.every(item => item.muted));
+      receipt.layeredPasses++;
+      if (edit.count === 18) {
+        const scroll = await page.evaluate(async () => {
+          const viewport = document.querySelector('.desktop-timeline-viewport');
+          const captions = document.querySelector('.cg-label-scroll');
+          viewport.scrollTop = Math.min(120, viewport.scrollHeight - viewport.clientHeight);
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return [viewport.scrollTop, captions.scrollTop];
+        });
+        assert.ok(scroll[0] > 0 && Math.abs(scroll[0] - scroll[1]) <= 1, 'Layer labels must follow vertical scrolling');
+      }
 
       await page.locator('#desktop-effects-button').click();
       await page.getByRole('searchbox',{name:'Find effects or controls'}).fill('shutter');
@@ -96,7 +131,7 @@ async function main() {
       assert.ok(!(await page.locator('#convert-effects').evaluate(node => node.closest('details').hidden)));
       await page.locator('#edit-tab').click();
 
-      if (cycle % 12 === 0) {
+      if (cycle % 11 === 0) {
         const requested = page.waitForResponse(response=>new URL(response.url()).pathname === '/api/start');
         await page.locator('#preview-button').click();
         const response = await requested;
@@ -119,7 +154,7 @@ async function main() {
         console.log(JSON.stringify({cycle,elapsedMinutes,...stats}));
       }
       const remaining = expectedEnd - Date.now();
-      if (remaining > 0) await delay(Math.min(30000,remaining));
+      if (remaining > 0) await delay(Math.min(12000,remaining));
     }
     receipt.conclusion = await sample(cdp,true);
     const first = receipt.checkpoints[0];

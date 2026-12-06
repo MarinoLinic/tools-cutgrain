@@ -1,6 +1,6 @@
 # Verification
 
-The shared engine suite passed 115 checks on Windows, including real encodes for every transition, recovery of fragmented recordings, and composed frame and audio comparisons. The desktop adapter passed 13 tests and its authenticated job API executed all 31 non-GUI CLI commands.
+The shared engine suite passed 115 checks on Windows, including real encodes for every transition, recovery of fragmented recordings, and composed frame and audio comparisons. The desktop adapter passed 17 tests and its authenticated job API executed all 31 non-GUI CLI commands.
 
 A native edit saved and reopened custom rates of 1.23x and 0.83x, a directional shutter smear, and an RGB tear transition. The desktop preview and CLI render matched across all decoded video frames and audio samples at the same render settings. In the local compatibility audit, 55 valid existing projects round-tripped identically without changing any source manifests. Two already-invalid recipes were identified by the baseline validator.
 
@@ -10,7 +10,13 @@ The installed desktop was exercised with separate Source and Program playback, s
 
 The normal Windows launcher opened the redesigned editor and loaded the installed Rust library. The native workbench test also reopened a private unplaced source and its marks in a new process. Native parity opened and normalized 68 existing projects without modifying their manifests. Two additional projects failed baseline validation. The complete native effects registry exercised all 43 transitions, all 13 timed effects in clip and movie scopes, and 19 motion recipes. The audio and shell tests covered rhythm review, source and rendered playback, conversion, native file dialogs and cancellation.
 
-Run the structural edit checks with `node --test desktop/tests/timeline-edits.test.cjs`. The native layout, sound, effect, shell, performance and soak scripts under `desktop/tests` cover the existing features in this workspace.
+The layered edit used two overlapping picture layers and two independent audio tracks. The 219-frame desktop export confirmed the expected overlay order and both audio tones. Two additional 120-frame CLI exports verified alpha blending, picture order, precise overlay boundaries, and sound before and after a keyed timing plan. The original manifests and sources remained byte-identical.
+
+The desktop export and a CLI render of the same portable project matched across all 219 decoded frames and the complete audio stream when both used regular Python. On this Windows machine, the older Store Python CLI used basic caption shaping. The picture differences traced to that caption layout, and decoded audio was identical.
+
+The Windows app also exercised Snap and its Alt bypass, moving and trimming independent rows, restacking, undo and redo, Source keyboard isolation, manual Effects and its search, and the New-project confirmation. The native audio-layer file picker accepted a video and placed its sound at the playhead. Across 4,600 generated move and trim attempts at nine frame rates, both validators accepted all 1,412 proposed edits. The other attempts hit an edit guard.
+
+Run the structural and live preview checks with `node --test desktop/tests/timeline-edits.test.cjs desktop/tests/layer-edits.cjs desktop/tests/live-layers.cjs`. The native layout, sound, effect, shell, performance and soak scripts under `desktop/tests` cover the existing features in this workspace.
 
 ## Cutgrain timeline and recipes
 
@@ -64,6 +70,7 @@ With a built Windows desktop app and Playwright installed, run the native checks
 ```powershell
 $exe = '.\.local\desktop\cutgrain.exe'
 node desktop/tests/native-workbench.cjs $exe .local/workbench-check
+node desktop/tests/native-layer-preview.cjs $exe .local/layer-preview-check
 node desktop/tests/native-layout.cjs $exe .local/layout-check
 node desktop/tests/native-effects.cjs .local/effects-check $exe
 node desktop/tests/native-shell.cjs $exe .local/shell-check

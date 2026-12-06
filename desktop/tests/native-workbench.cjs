@@ -170,8 +170,16 @@ async function nativeWorkbench(exe, scratch) {
       assert.equal(await reopened.page.locator('#cg-source-in-value').inputValue(), '0.5');
       assert.equal(await reopened.page.locator('#cg-source-out-value').inputValue(), '1.5');
       assert.equal(await reopened.page.evaluate(() => clips.length), 2);
+      await reopened.page.locator('#timeline-track .timeline-clip').first().click();
+      await reopened.page.locator('#cg-delete').click();
+      await reopened.page.waitForFunction(() => clips.length === 1);
+      const retained = reopened.page.getByRole('button', {name: 'Open in Source: Harbor.mp4'});
+      await retained.click();
+      assert.equal(await reopened.page.locator('#cg-source-name').textContent(), 'Harbor.mp4');
+      await reopened.page.locator('#cg-undo').click();
+      await reopened.page.waitForFunction(() => clips.length === 2);
     } finally { await quitNative(reopened); }
-    checks.push('An unplaced source and its marks reopen in a separate native process');
+    checks.push('The private bin survives restart and removing a clip retains its source in Project media');
     await fs.writeFile(path.join(scratch, 'native-workbench.json'), JSON.stringify({checks, probe}, null, 2));
     console.log(JSON.stringify({checks, probe}));
   } catch (error) {

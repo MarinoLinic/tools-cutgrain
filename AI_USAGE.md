@@ -250,6 +250,17 @@ Clip effects run before joining; project effects after joining; asset overlays b
 
 Overlay times refer to the output timeline; omit end to last to movie end. Videos loop silently from source_start. Opacity, width and x/y are fractions: opacity 0..1, width .02..1 of canvas width, positions 0..1 across available space (left/top to right/bottom). `contain` keeps proportions; `cover` crops to the selected width and full canvas height. Overlay audio is ignored. Retain exact user captions. Readable source names may be saved as `name` on media records.
 
+For several simultaneous picture layers, put entries in the `overlays` array from back to front. Give every layer independent output times in seconds. A following layer can overlap an earlier one.
+
+```json
+{"overlays":[
+  {"key":"cutaway","path":"assets/cutaway.mp4","start":1,"end":5,"source_start":0.5,"width":0.45,"x":1,"y":0},
+  {"key":"border","path":"assets/border.png","start":2.5,"end":5,"width":1,"opacity":0.8}
+]}
+```
+
+In the desktop timeline, these entries appear in separate rows with the front layer higher. Use `vt inspect PROJECT.json --at 3 --print-json` to see which layers are active, then `vt preview` or `vt render` to check the composition. Use `vt apply` with `set_timing` and the layer’s key to retime it in a guarded revision.
+
 ## Narrated edits, animation and masks (1.2)
 
 
@@ -279,7 +290,7 @@ For a literal reading, retain repetitions and fillers in the approved script. `s
 
 Clip audio accepts `audio: {"preset":"voice","fade_in":0.01,"fade_out":0.02}`. Preset `none` preserves the original; `voice` applies high/low-pass filtering, mild FFT noise reduction and compression. It is not source separation or a guarantee of restored speech. Fades are in output clip time after speed adjustment.
 
-Use `audio_tracks` for independently placed narration and effects:
+Use up to 64 `audio_tracks` for independently placed narration and effects. Their timing can overlap:
 
 ```json
 {"audio_tracks":[

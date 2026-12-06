@@ -32,11 +32,17 @@
       if (window.VideoToolsRecipe && !window.VideoToolsRecipe.confirmDiscard()) return true;
       if (activeTool && !confirm('Cancel the running tool and close Cutgrain?')) return true;
       if (currentJob && !confirm('Cancel the running export and close Cutgrain?')) return true;
-      if (dirty && !confirm('Close Cutgrain with unsaved project edits?')) return true;
+      const sourceChanges = window.CutgrainSourceMonitor?.hasChanges();
+      if ((dirty || sourceChanges) && !confirm(closeMessage(sourceChanges))) return true;
       api('shutdown', {}).then(() => { dirty = false; }).catch(error => notice(error.message, true));
       return true;
     },
   };
+
+  function closeMessage(sourceChanges) {
+    return sourceChanges && !dirty ? 'Close Cutgrain with unsaved source bin changes?' :
+      'Close Cutgrain with unsaved edits?';
+  }
 
   function element(tag, classes, text) {
     const node = document.createElement(tag);
@@ -122,20 +128,20 @@
   dashboard.append(head, search, groups, noMatches);
 
   const actions = [
-    ['Clip', 'Color & looks', '#clip-effects', '[data-fx=preset]', {clip: true}],
-    ['Clip', 'Timed effects', '#clip-effects .timed-effects', '[data-accent-preset]', {clip: true}],
-    ['Clip', 'Speed & timing', '#clip-speed', null, {clip: true, keywords: 'velocity playback rate retime'}],
-    ['Clip', 'Transitions', '#clip-transition', null, {clip: true}],
-    ['Clip', 'Voice & fades', '#clip-audio-preset', null, {clip: true}],
-    ['Timeline', 'Roll cut', '#cut-trim', '#cut-review', {clip: true, keywords: 'trim boundary one frame'}],
+    ['Clip', 'Color & looks', '#clip-effects', '[data-fx=preset]', {clip: true, color: true}],
+    ['Clip', 'Timed effects', '#clip-effects .timed-effects', '[data-accent-preset]', {clip: true, keywords: 'accents pulse'}],
+    ['Clip', 'Speed & timing', '#clip-speed', null, {clip: true, keywords: 'velocity playback rate retime slow motion fast motion'}],
+    ['Clip', 'Transitions', '#clip-transition', null, {clip: true, nextClip: true}],
+    ['Clip', 'Voice & fades', '#clip-audio-preset', null, {clip: true, keywords: 'sound audio cleanup noise reduction'}],
+    ['Timeline', 'Roll cut', '#cut-trim', '#cut-earlier', {clip: true, nextClip: true, keywords: 'trim boundary one frame'}],
     ['Movie', 'Effect recipes', '#effect-recipes', '#recipe-template', {keywords: 'editable template manual preset JSON'}],
-    ['Movie', 'Color & looks', '#global-effects', '[data-fx=preset]'],
-    ['Movie', 'Timed effects', '#global-effects .timed-effects', '[data-accent-preset]'],
-    ['Converter', 'Converter effects', '#convert-effects', '[data-fx=preset]', {converter: true}],
+    ['Movie', 'Color & looks', '#global-effects', '[data-fx=preset]', {color: true}],
+    ['Movie', 'Timed effects', '#global-effects .timed-effects', '[data-accent-preset]', {keywords: 'accents pulse'}],
+    ['Converter', 'Converter effects', '#convert-effects', '[data-fx=preset]', {converter: true, color: true}],
     ['Layers', 'Stock graphics', '#graphic-shelf', '#graphic-preset', {clip: true}],
-    ['Layers', 'Caption styles', '.titles', '#desktop-caption-style'],
-    ['Layers', 'Picture & video overlays', '.overlays-panel', '#add-overlay'],
-    ['Layers', 'Object highlights', '.annotations-panel', '#draw-outline'],
+    ['Layers', 'Caption styles', '.titles', '#desktop-caption-style', {keywords: 'title subtitles text'}],
+    ['Layers', 'Picture & video overlays', '.overlays-panel', '#add-overlay', {keywords: 'layer picture in picture pip chroma green screen alpha matte'}],
+    ['Layers', 'Object highlights', '.annotations-panel', '#draw-outline', {keywords: 'outline annotation tracing'}],
   ];
 
   function openAncestors(node) {
@@ -144,7 +150,37 @@
     }
   }
 
+  function actionControl(action, target = document.querySelector(action.target)) {
+    return (action.focus ? target?.querySelector(action.focus) : target) || target;
+  }
+
+  function effectUnavailable(action, value) {
+    if (action.clip && !clips[selected]) return 'Select a timeline clip first.';
+    if (action.nextClip && selected === clips.length - 1) {
+      return 'This clip has no outgoing transition. Select a clip with another clip after it.';
+    }
+    if (action.converter && converterIsAudio()) return 'Switch Converter to Video / GIF.';
+    if (config && !config.shared_edits && ['#cut-trim', '#effect-recipes'].includes(action.target)) {
+      return 'This control requires the installed Cutgrain editing engine.';
+    }
+    const control = actionControl(action);
+    if (control?.matches(':disabled')) {
+      if (action.target === '#clip-speed') return 'Playback speed applies to video without a held frame.';
+      return 'This control is unavailable for the current edit.';
+    }
+    if (value && control instanceof HTMLSelectElement) {
+      const match = [...control.options].find(option => option.value === value);
+      if (!match || match.matches(':disabled')) return 'This option is unavailable for the current edit.';
+    }
+    return '';
+  }
+
   function jump(action, option) {
+    const unavailable = action.group && effectUnavailable(action, option);
+    if (unavailable) {
+      notice(unavailable, true);
+      return;
+    }
     (action.converter ? converterTab : editorTab).click();
     const target = document.querySelector(action.target);
     if (target) window.CutgrainWorkbench?.reveal(target);
@@ -154,11 +190,11 @@
       return;
     }
     if (inspector.contains(target)) setInspector(true);
-    const focus = (action.focus ? target.querySelector(action.focus) : target) || target;
+    const focus = actionControl(action, target);
     openAncestors(focus);
     if (option && focus instanceof HTMLSelectElement) {
       const match = [...focus.options].find(item => item.value === option);
-      if (match && !match.disabled && focus.value !== option) {
+      if (match && !match.matches(':disabled') && !focus.matches(':disabled') && focus.value !== option) {
         focus.value = option;
         focus.dispatchEvent(new Event('input', {bubbles: true}));
         focus.dispatchEvent(new Event('change', {bubbles: true}));
@@ -182,18 +218,44 @@
   }
 
   function allKnownSelects(action) {
-    const parent = document.querySelector(action.target);
-    if (!parent) return [];
-    const select = action.focus ? parent.querySelector(action.focus) : parent;
+    const select = actionControl(action);
     if (!(select instanceof HTMLSelectElement)) return [];
-    return [...select.options].filter(option => option.value && !option.disabled)
+    return [...select.options].filter(option => option.value && !option.hidden)
       .map(option => ({label: option.textContent.trim(), value: option.value}));
   }
 
-  function actionButton(label, detail, action, list) {
+  const colorKeywords = 'color colour correction grade brightness contrast saturation exposure hue grain sharpen blur vignette';
+  const optionAliases = {
+    mono: 'grayscale greyscale gray scale grey scale monochrome black white bw b w',
+    cut: 'hard cut straight cut no transition',
+    fade: 'crossfade cross dissolve crossdissolve dissolve',
+    fadeblack: 'dip to black',
+    fadewhite: 'dip to white',
+    halation: 'film glow highlight bloom',
+    'screen-print': 'screen print halftone ink dots',
+    'rgb-pulse': 'rgb color split chromatic aberration',
+    'rgb-tear': 'rgb color split chromatic aberration',
+    'shutter-smear': 'motion blur shutter streak',
+    'ghost-trail': 'ghosting motion echo trails',
+    'film-burn': 'film leak light leak',
+  };
+
+  function normalizedQuery(value) {
+    return String(value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+      .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  }
+
+  function matchesTerms(terms, ...fields) {
+    const searchText = normalizedQuery(fields.join(' '));
+    return terms.every(term => searchText.includes(term));
+  }
+
+  function actionButton(label, detail, action, list, reason = '') {
     const button = element('button', 'desktop-fx-action');
     button.type = 'button';
-    button.append(element('strong', '', label), element('small', '', detail));
+    button.disabled = Boolean(reason);
+    if (reason) button.title = reason;
+    button.append(element('strong', '', label), element('small', '', reason || detail));
     button.addEventListener('click', () => {
       restoreFocus = null;
       closeIndex();
@@ -204,7 +266,7 @@
   }
 
   function drawIndex() {
-    const query = search.value.trim().toLowerCase();
+    const terms = normalizedQuery(search.value).split(' ').filter(Boolean);
     groups.replaceChildren();
     const sections = new Map();
     function listFor(label) {
@@ -216,30 +278,27 @@
       }
       return sections.get(label);
     }
-    if (!query || 'motion presets keyframes zoom slide impulse freeze'.includes(query)) {
+    if (matchesTerms(terms, 'motion presets keyframes animation zoom slide impulse freeze')) {
       actionButton('Motion presets', 'Clips, captions and overlays', () => openMotion(), listFor('Motion'));
     }
     for (const action of actionIndex) {
-      const defaultMatch = [action.group, action.label, action.keywords].join(' ').toLowerCase().includes(query);
-      if (!query || defaultMatch) {
-        const detail = action.clip && selected < 0 ? 'Select a clip first' : action.detail;
-        const unavailable = action.converter && converterIsAudio();
-        const button = actionButton(action.label, unavailable ? 'Switch Converter to Video / GIF' : detail, () => jump(action), listFor(action.group));
-        button.disabled = (action.clip && selected < 0) || unavailable;
+      const scope = [action.group, action.label, action.keywords, action.color ? colorKeywords : ''];
+      const defaultMatch = matchesTerms(terms, ...scope);
+      if (defaultMatch) {
+        actionButton(action.label, action.detail, () => jump(action), listFor(action.group), effectUnavailable(action));
       }
-      if (!query || defaultMatch) continue;
+      if (!terms.length) continue;
       for (const item of allKnownSelects(action)) {
-        if (!item.label.toLowerCase().includes(query) && !item.value.includes(query)) continue;
-        const button = actionButton(item.label, action.group + ' · ' + action.label, () => {
-          // A color look changes immediately when its real control changes. An effect or stock
-          // graphic stays selected in its control until its Add button is pressed.
-          jump(action, item.value);
-        }, listFor(action.group));
-        button.disabled = (action.clip && selected < 0) || (action.converter && converterIsAudio());
+        const names = [item.label, item.value, optionAliases[item.value]];
+        // A category-only query keeps its overview. A scoped option query can mix
+        // terms from the group and the individual option, such as "clip grayscale".
+        if (!(defaultMatch ? matchesTerms(terms, ...names) : matchesTerms(terms, ...scope, ...names))) continue;
+        actionButton(item.label, action.group + ' \u00b7 ' + action.label,
+          () => jump(action, item.value), listFor(action.group), effectUnavailable(action, item.value));
       }
     }
     for (const [name, spec] of Object.entries(motionRecipes || {})) {
-      if (!query || (!name.includes(query) && !motionLabel(name).toLowerCase().includes(query))) continue;
+      if (!terms.length || !matchesTerms(terms, name, motionLabel(name))) continue;
       actionButton(motionLabel(name), spec.targets.map(layerLabel).join(' / '), () => openMotion(name), listFor('Motion presets'));
     }
     noMatches.hidden = !!sections.size;
@@ -251,6 +310,8 @@
     'Speed & timing': 'Set playback rate for the selected clip',
     'Transitions': 'Cuts, fades and impact transitions',
     'Voice & fades': 'Voice cleanup and fades',
+    'Roll cut': 'Move a cut without changing the movie duration',
+    'Effect recipes': 'Edit or reuse a group of effect settings',
     'Converter effects': 'Style a conversion',
     'Stock graphics': 'Add a bundled overlay',
     'Caption styles': 'Apply a look to existing text',
@@ -510,17 +571,21 @@
 
   // Preserve the original Quit handler and its project/active-render prompts.
   top.addEventListener('click', event => {
-    if (event.target.closest('#quit') && window.VideoToolsRecipe &&
-        !window.VideoToolsRecipe.confirmDiscard()) {
+    if (!event.target.closest('#quit')) return;
+    if (window.VideoToolsRecipe && !window.VideoToolsRecipe.confirmDiscard()) {
       event.preventDefault();
       event.stopImmediatePropagation();
       return;
     }
-    if (event.target.closest('#quit') && activeTool) {
-      if (!confirm('Cancel the running tool and close Cutgrain?')) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
+    if (activeTool && !confirm('Cancel the running tool and close Cutgrain?')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    const sourceChanges = window.CutgrainSourceMonitor?.hasChanges();
+    if (!dirty && sourceChanges && !confirm(closeMessage(sourceChanges))) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
     }
   }, {capture: true});
 })();

@@ -315,6 +315,12 @@
 .cg-pane input, .cg-pane select { min-height: 30px; }
 .cg-pane button { min-height: 29px; padding: 4px 7px; font-size: 11px; }
 .cg-pane summary { min-height: 33px; }
+.cg-pane .cg-effect-controls > summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cg-pane .cg-effects-empty { margin: 0 0 9px; }
 .cg-pane .text-controls, .cg-pane .overlay-controls, .cg-pane .export-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 7px;
@@ -337,13 +343,13 @@
 .cg-workspace .timeline .cut-trim-label .hint { font-size: 10px; }
 .cg-activity {
   position: fixed;
-  inset: 84px 12px auto auto;
+  inset: var(--activity-top, 84px) 12px auto auto;
   z-index: 31;
   display: flex;
   flex-direction: column;
   align-items: end;
   width: min(390px, calc(100vw - 24px));
-  max-height: 55vh;
+  max-height: min(55vh, calc(100vh - var(--activity-top, 84px) - 12px));
   overflow: auto;
   pointer-events: none;
 }
@@ -458,7 +464,7 @@
 .cg-monitors #preview-label { margin: 0 0 0 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
 .cg-monitors #cg-program:fullscreen { padding: 12px; }
 .cg-monitors #cg-program:fullscreen .stage { min-height: 0; }
-.cg-source:focus-visible { outline: 1px solid var(--focus); outline-offset: -2px; }
+.cg-source:focus-visible, #cg-program:focus-visible { outline: 1px solid var(--focus); outline-offset: -2px; }
 .cg-transition-controls {
   margin: 8px 0;
   border-top: 1px solid var(--line);

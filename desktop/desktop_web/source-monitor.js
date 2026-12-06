@@ -2,7 +2,6 @@
 (() => {
   const ui = window.CutgrainWorkbench;
   const {library, source} = ui;
-  const imported = new Map();
   const assets = new Map();
   const marks = new Map();
   const dragType = 'application/x-cutgrain-source';
@@ -59,6 +58,7 @@
   const clock = $('cg-source-clock');
   const appendButton = $('cg-append');
   const sourceControls = source.querySelector('.cg-source-controls');
+  let editStamp = 0, savedStamp = 0;
 
   function status(message = '', error = false) {
     const target = $('cg-source-status');
@@ -138,6 +138,14 @@
     pendingSeek = Math.max(0, Math.min(Number(scrub.max), frame));
     flush();
     refresh();
+  }
+
+  function navigate(key) {
+    if (scrub.disabled) return;
+    pause();
+    const current = Number(scrub.value);
+    const target = {arrowleft: current - 1, arrowright: current + 1, home: 0, end: Number(scrub.max)}[key];
+    seek(target);
   }
 
   function selectMedia(path, activate = true) {
@@ -253,11 +261,9 @@
   }
 
   function syncProject() {
-    // The clips use media registrations from the open project. Imported sources stay independent.
-    assets.clear();
-    for (const [path, media] of imported) assets.set(path, media);
-    for (const clip of clips) {
-      if (!assets.has(clip.path)) assets.set(clip.path, clip);
+    // Keep an asset in Project media after its last timeline clip is removed.
+    for (const media of [...clips, ...overlays]) {
+      if (!assets.has(media.path)) assets.set(media.path, media);
     }
     for (const [path, row] of rows) {
       if (!assets.has(path)) {
@@ -290,30 +296,34 @@
   function reset(preserve, previous = []) {
     ++binRevision;
     if (!preserve) {
-      imported.clear();
+      assets.clear();
       marks.clear();
       $('cg-media-filter').value = '';
       activePath = null;
       pendingSeek = null;
+      editStamp = savedStamp = 0;
     } else {
-      for (const [index, original] of previous.entries()) {
-        const saved = clips[index];
-        if (!saved || original.path === saved.path) continue;
-        const settings = marks.get(original.path);
-        if (settings) marks.set(saved.path, settings);
-        marks.delete(original.path);
-        imported.delete(original.path);
-        if (original.path === activePath) activePath = saved.path;
+      const saved = new Map(previous.map(([original, destination]) => [original?.path, destination?.path]));
+      for (const [original, destination] of saved) {
+        if (!destination || original === destination) continue;
+        const settings = marks.get(original);
+        if (settings) marks.set(destination, settings);
+        marks.delete(original);
+        assets.delete(original);
+        if (original === activePath) activePath = destination;
       }
     }
     syncProject();
   }
 
   async function remember(projectPath) {
-    const entries = [...assets.keys()].filter(path => imported.has(path) || marks.has(path)).slice(0, 128)
+    const inTimeline = new Set([...clips, ...overlays].map(media => media.path));
+    const entries = [...assets.keys()].filter(path => !inTimeline.has(path) || marks.has(path)).slice(0, 128)
       .map(path => ({path, marks: marks.get(path) || null}));
+    const session = binRevision, toSave = editStamp;
     try {
       await api('desktop/media-bin', {project: projectPath, entries});
+      if (session === binRevision) savedStamp = toSave;
     } catch (error) {
       status('Project media could not be remembered for next time. ' + error.message, true);
     }
@@ -345,8 +355,8 @@
         if (session !== binRevision) return;
         for (const [j, result] of candidates.entries()) {
           const media = result.value?.items[0];
-          if (!media || (!media.image && !media.video) || imported.has(media.path)) continue;
-          imported.set(media.path, media);
+          if (!media || (!media.image && !media.video) || assets.has(media.path)) continue;
+          assets.set(media.path, media);
           if (batch[j].marks && !marks.has(media.path)) marks.set(media.path, batch[j].marks);
         }
         syncProject();
@@ -358,10 +368,15 @@
 
   async function importPaths(paths) {
     if (!paths.length) return;
+    const session = binRevision;
     const result = await api('import', {paths});
+    if (binRevision !== session) return;
     const usable = result.items.filter(item => item.image || item.video);
     if (!usable.length) throw new Error('Choose a video or image. To use an audio file, open Audio in the Inspector.');
-    for (const item of usable) imported.set(item.path, item);
+    for (const item of usable) {
+      if (!assets.has(item.path)) editStamp++;
+      assets.set(item.path, item);
+    }
     syncProject();
     selectMedia(usable[0].path);
     if (result.items.length !== usable.length) {
@@ -372,9 +387,10 @@
   async function pick() {
     if (loading) return;
     loading = true;
+    const session = binRevision;
     try {
       const result = await api('pick', {kind: 'media'});
-      await importPaths(result.paths);
+      if (session === binRevision) await importPaths(result.paths);
     } catch (error) {
       notice(error.message, true);
     } finally {
@@ -396,7 +412,7 @@
 
   function setRange(which, value) {
     if (!active || active.image) return;
-    const patch = {...mediaMarks()};
+    const previous = mediaMarks(), patch = {...previous};
     const position = clamp(value, active);
     if (which === 'in') patch.start = position / canvas.fps;
     else patch.end = position / canvas.fps;
@@ -404,7 +420,10 @@
       status('Leave at least ' + minimumClipFrames() + ' frames between In and Out.', true);
       return false;
     }
-    marks.set(active.path, patch);
+    if (patch.start !== previous.start || patch.end !== previous.end) {
+      marks.set(active.path, patch);
+      editStamp++;
+    }
     status();
     refresh();
     return true;
@@ -434,7 +453,9 @@
   addPaths = async (paths, kind = 'media') => {
     if (kind !== 'media') return originalAddPaths(paths, kind);
     if (!paths.length) return;
+    const session = binRevision;
     const result = await api('import', {paths});
+    if (binRevision !== session) return;
     if (result.items.some(item => !item.image && !item.video)) {
       throw new Error('Choose a video or image. To use audio files, open Audio in the Inspector.');
     }
@@ -461,7 +482,7 @@
   $('cg-mark-in').onclick = () => mark('in');
   $('cg-mark-out').onclick = () => mark('out');
   $('cg-reset-source').onclick = () => {
-    if (active) marks.delete(active.path);
+    if (active && marks.delete(active.path)) editStamp++;
     status();
     refresh();
   };
@@ -477,7 +498,11 @@
     const {valueAsNumber} = event.target;
     if (!active?.image || !Number.isFinite(valueAsNumber)) return;
     const frames = Math.max(minimumClipFrames(), Math.min(86400 * canvas.fps, clipFrames(valueAsNumber)));
-    marks.set(active.path, {...mediaMarks(), still: frames / canvas.fps});
+    const previous = mediaMarks(), still = frames / canvas.fps;
+    if (still !== previous.still) {
+      marks.set(active.path, {...previous, still});
+      editStamp++;
+    }
     event.target.value = String(Number((frames / canvas.fps).toFixed(6)));
     refresh();
   };
@@ -510,7 +535,8 @@
     return entryFor(media, range);
   }
 
-  window.CutgrainSourceMonitor = {syncProject, reset, pick, append, togglePlay, pause, mark,
+  window.CutgrainSourceMonitor = {syncProject, reset, pick, append, togglePlay, pause, mark, navigate,
     dragType, entryForDrag, openSource: selectMedia, remember, restore,
+    hasChanges: () => editStamp !== savedStamp,
     waitForRestoredMedia: () => stillRestoring};
 })();

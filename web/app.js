@@ -40,7 +40,7 @@ function clipFrames(seconds) {
 const minimumClipFrames = () => Math.max(1, clipFrames(.1));
 const clipTime = index => clips.slice(0, index).reduce((n, c, i) => n + Math.max(1, clipFrames(c.duration)) - clipFrames(outgoing(c, i)), 0) / canvas.fps;
 const total = () => Math.round(clipTime(clips.length) * 1e6) / 1e6;
-const overlaySpec = ({id, image, video, audio, duration, ...overlay}) => ({
+const overlaySpec = ({id, image, video, audio, duration, sourceDuration, ...overlay}) => ({
   ...overlay, end: overlay.end == null ? total() : Math.min(overlay.end, total())
 });
 
@@ -68,14 +68,14 @@ function changed() {
   renderPreview();
 }
 function project() {
-  return {version: 1, markers:markers.map(marker=>({...marker})), annotations:annotations.map(a=>({...a})), effects: {...effects}, overlays: overlays.map(overlaySpec), audio_tracks: audioTracks.map(({id,image,video,audio:hasAudio,...o})=>({...o,audio:o.settings||{},settings:undefined})), export:{filename:$("export-name").value,quality:num("export-quality",20),codec:$("export-codec").value,audio_bitrate:num("export-audio-bitrate",192)}, canvas: {...canvas}, clips: clips.map(c => ({path:c.path, duration:c.duration,
+  return {version: 1, markers:markers.map(marker=>({...marker})), annotations:annotations.map(a=>({...a})), effects: {...effects}, overlays: overlays.map(overlaySpec), audio_tracks: audioTracks.map(({id,image,video,audio:hasAudio,sourceDuration,...o})=>({...o,audio:o.settings||{},settings:undefined})), export:{filename:$("export-name").value,quality:num("export-quality",20),codec:$("export-codec").value,audio_bitrate:num("export-audio-bitrate",192)}, canvas: {...canvas}, clips: clips.map(c => ({path:c.path, duration:c.duration,
     key:c.key, freeze_at:c.freeze_at, crop:c.crop, keyframes:c.keyframes, audio:c.settings||{}, name:c.name, start:c.start, speed:c.speed, volume:c.volume, motion:c.motion, effects:{...c.effects}, fit:c.fit, transition:{...c.transition}})),
     texts: texts.filter(t => t.text.trim()).map(t => ({...t, end:t.end == null ? total() : Math.min(t.end,total())})),
     ...(rhythmGrid ? {rhythm_grid: rhythmGrid} : {}),
     ...(music ? {music:{name:music.name, path:music.path, start:music.start, volume:music.volume, fade_in:music.fade_in, fade_out:music.fade_out, loop:music.loop, duck:!!music.duck}} : {})};
 }
 function renderSummary() {
-  $('summary').textContent = clips.length ? `${clips.length} clips · ${total().toFixed(2)} seconds${dirty ? ' · unsaved' : ''}` : 'Start with a photo or video';
+  $('summary').textContent = clips.length ? `${clips.length} ${clips.length === 1 ? 'clip' : 'clips'} · ${total().toFixed(2)} seconds${dirty ? ' · unsaved' : ''}` : 'Start with a photo or video';
   $('timeline-duration').textContent = time(total());
   $('canvas-label').textContent = `${canvas.width} × ${canvas.height} · ${canvas.fps} fps`;
   $('media-count').textContent = clips.length;
@@ -1089,6 +1089,7 @@ function renderPreview() {
   frame.classList.toggle('has-media', !!c);
   $('empty-preview').hidden = !!c;
   if (renderedRevision === revision && $('player').dataset.rendered) {
+    window.CutgrainLiveLayers?.clear();
     $('still').hidden = true; $('player').hidden = false; $('text-preview').hidden = true; $('asset-preview').hidden=true; $('still').style.filter=''; $('player').style.filter='';
     $('player').controls = renderedSelection === null;
     $('range-playback').hidden = renderedSelection === null;
@@ -1218,23 +1219,32 @@ function selectedClipPreviewTime() {
   return clipTime(selected) + frame / canvas.fps;
 }
 function renderPreviewLayers(when) {
-  if (when instanceof Event && window.CutgrainWorkbench?.isPlayingLive()) return;
+  const workbench = window.CutgrainWorkbench;
+  if (when instanceof Event && workbench?.isPlayingLive()) return;
   const layer = $('text-preview');
   if (layer.hidden) return;
-  const at = typeof when === 'number' ? when : selectedClipPreviewTime();
+  // Decoder events can arrive for the previous source seek. The desktop
+  // playhead owns overlay placement even while paused or still decoding.
+  const at = typeof when === 'number' ? when
+    : workbench && clips.length ? workbench.timelineFrame() / canvas.fps : selectedClipPreviewTime();
   renderAnnotationPreview(at);
   if (at === null) {
     assetPreviewMarkup = '';
     textPreviewMarkup = '';
-    $('asset-preview').replaceChildren();
+    if (window.CutgrainLiveLayers) window.CutgrainLiveLayers.clear();
+    else $('asset-preview').replaceChildren();
     layer.replaceChildren();
     return;
   }
-  const assets = overlays.filter(o => o.image && o.start <= at + 1e-7 && (o.end == null || at < o.end))
-    .map(o => `<img src="${mediaURL(o.id)}" alt="" style="width:${o.width*100}%;left:${o.x*(1-o.width)*100}%;top:${o.y*100}%;transform:translateY(-${o.y*100}%);opacity:${o.opacity}">`).join('');
-  if (assets !== assetPreviewMarkup) {
-    assetPreviewMarkup = assets;
-    $('asset-preview').innerHTML = assets;
+  if (window.CutgrainLiveLayers) {
+    window.CutgrainLiveLayers.render(overlays, at, workbench?.isPlayingLive() ?? false);
+  } else {
+    const assets = overlays.filter(o => o.image && o.start <= at + 1e-7 && (o.end == null || at < o.end))
+      .map(o => `<img src="${mediaURL(o.id)}" alt="" style="width:${o.width*100}%;left:${o.x*(1-o.width)*100}%;top:${o.y*100}%;transform:translateY(-${o.y*100}%);opacity:${o.opacity}">`).join('');
+    if (assets !== assetPreviewMarkup) {
+      assetPreviewMarkup = assets;
+      $('asset-preview').innerHTML = assets;
+    }
   }
   const previewWidth = $('preview-frame').clientWidth || 300;
   const captionFaces = { 'story-serif':'Constantia, Georgia, serif', 'reading-serif':'Cambria, Georgia, serif', 'caption-sans':'Segoe UI, sans-serif', 'pixel-mono':'Consolas, monospace' };
@@ -1261,7 +1271,7 @@ async function addPaths(paths, kind='media') {
   } else if (kind === 'sound') {
     if(audioTracks.length+result.items.length>64)throw new Error('Use at most 64 timed sounds.');
     if(result.items.some(m=>!m.audio))throw new Error('Choose audio files.');
-    audioTracks.push(...result.items.map(m=>({...m,start:0,source_start:0,duration:Math.min(m.duration,total()||3),volume:1,role:'sfx',settings:{}})));renderSounds();changed();
+    audioTracks.push(...result.items.map(m=>({...m,sourceDuration:m.duration,start:0,source_start:0,duration:Math.min(m.duration,total()||3),volume:1,role:'sfx',settings:{}})));renderSounds();changed();
   } else if (kind === 'audio') {
     const m = result.items[0];
     if (!m.audio) throw new Error('Choose a file with an audio stream.');
@@ -1307,9 +1317,9 @@ $('dialog-submit').onclick = async () => {
   catch(e) {$('dialog-error').textContent = e.message;}
 };
 const splitPaths = value => value.split(/\r?\n/).map(x => x.trim().replace(/^"|"$/g,'')).filter(Boolean);
-async function loadProject(path) {
+async function loadProject(path, {continueSession = false} = {}) {
   const r = await api('load', {path});
-  if(dirty && !confirm('Open this project and discard the current unsaved edits?')) return;
+  if (!continueSession && hasUnsavedEdit() && !confirm('Open this project and discard the current unsaved edits?')) return;
   const p = r.project;
   Object.assign(canvas, p.canvas);
   clips = p.clips.map((c,i) => ({...r.items[i], ...c, sourceDuration:r.items[i].duration, audio:r.items[i].audio, settings:c.audio, fit:c.fit || p.canvas.fit, transition:{...c.transition,
@@ -1317,7 +1327,7 @@ async function loadProject(path) {
   annotations=p.annotations||[];renderAnnotations();
   texts = p.texts.map(t => ({...t, end:Math.abs(t.end-p.clips.reduce((n,c)=>n+c.duration-c.transition.duration,0))<.02 ? null : t.end}));
   music = p.music ? {...r.music,...p.music} : null;
-  audioTracks=(p.audio_tracks||[]).map((t,i)=>({...r.audio_tracks[i],...t,settings:t.audio,audio:r.audio_tracks[i].audio}));renderSounds();
+  audioTracks=(p.audio_tracks||[]).map((t,i)=>({...r.audio_tracks[i],...t,sourceDuration:r.audio_tracks[i].duration,settings:t.audio,audio:r.audio_tracks[i].audio}));renderSounds();
   effects=p.effects||{}; overlays=(p.overlays||[]).map((o,i)=>({...r.overlays[i],...o}));
   renderEffectControls('global-effects',effects); renderOverlays();
   $('export-name').value=p.export.filename; $('export-format').value=p.export.filename.split('.').pop();
@@ -1343,6 +1353,27 @@ async function loadProject(path) {
   $('canvas-fps').value = canvas.fps;
   renderMedia(); renderInspector(); renderTexts(); renderMusic(); renderPreview();
   notice('Project opened.');
+}
+function hasUnsavedEdit() {
+  return dirty || window.CutgrainSourceMonitor?.hasChanges();
+}
+
+function resetProject() {
+  if (window.VideoToolsRecipe?.confirmDiscard() === false) return;
+  if (hasUnsavedEdit() && !confirm('Discard the current unsaved edits and start a new project?')) return;
+  clips = []; texts = []; music = null; effects = {}; overlays = []; annotations = []; audioTracks = [];
+  selected = -1; markers = []; rhythmGrid = null; projectPath = null; dirty = false; revision++;
+  $('export-folder').value = config.exports;
+  $('export-name').value = 'my-movie.mp4';
+  $('export-format').value = 'mp4';
+  $('export-codec').value = 'h264';
+  $('export-quality').value = '20';
+  $('export-audio-bitrate').value = '192';
+  $('save-project').textContent = 'Save project';
+  window.CutgrainWorkbench?.onNewProject();
+  renderAnnotations(); renderSounds(); renderEffectControls('global-effects', effects); renderOverlays();
+  showRhythmGrid(); resetTimelineReview();
+  renderMedia(); renderTexts(); renderMusic(); renderInspector(); renderPreview();
 }
 function renderMusic() {
   $('music-settings').hidden = !music;
@@ -1623,7 +1654,7 @@ async function init() {
   act('remove-music',()=>{music=null;renderMusic();changed();});
   act('open-project',()=>choose('project'));
   act('save-project',()=>dialog('Save project folder','Copies your assets into this folder and saves project.json. Exports go in its exports folder.',projectPath?projectPath.replace(/[\\/][^\\/]+$/,''):outputPath(config.projects,'my-movie'),async folder=>{await api('validate',{project:project()}); let r; try {r=await api('save-bundle',{project:project(),folder});} catch(e){if(!e.message.startsWith('Project exists:')||!confirm('Save changes and keep a backup of the previous project file?'))throw e;r=await api('save-bundle',{project:project(),folder,overwrite:true});} dirty=false; await loadProject(r.files[0], {continueSession: true}); notice('Project saved with its assets.');}));
-  act('new-project',()=>{if(dirty&&!confirm('Discard the current unsaved edits and start a new project?'))return;clips=[];texts=[];music=null;effects={};overlays=[];annotations=[];renderAnnotations();audioTracks=[];renderSounds();renderEffectControls('global-effects',effects);renderOverlays();selected=-1;markers=[];rhythmGrid=null;showRhythmGrid();resetTimelineReview();projectPath=null;dirty=false;revision++;$('export-folder').value=config.exports;$('export-name').value='my-movie.mp4';$('export-format').value='mp4';$('export-codec').value='h264';$('export-quality').value='20';$('export-audio-bitrate').value='192';renderMedia();renderTexts();renderMusic();renderInspector();renderPreview();$('save-project').textContent='Save project';});
+  act('new-project', resetProject);
   act('load-example',async()=>{const r=await api('example',{});await loadProject(r.path);});
   act('move-left',()=>{if(selected>0){if(window.CutgrainWorkbench)return window.CutgrainWorkbench.perform('move',selected,selected-1);[clips[selected-1],clips[selected]]=[clips[selected],clips[selected-1]];selected--;changed();renderMedia();renderInspector();}});
   act('move-right',()=>{if(selected<clips.length-1){if(window.CutgrainWorkbench)return window.CutgrainWorkbench.perform('move',selected,selected+1);[clips[selected+1],clips[selected]]=[clips[selected],clips[selected+1]];selected++;changed();renderMedia();renderInspector();}});
@@ -1845,7 +1876,7 @@ function initEditingControls() {
   initOutlineDrawing();
   $('clip-freeze').onchange=()=>{const c=clips[selected];c.freeze_at=$('clip-freeze').checked?num('clip-freeze-at',c.start):null;if(c.freeze_at!=null)c.speed=1;renderInspector();changed();};
   $('clip-freeze-at').oninput=()=>{const c=clips[selected];if(c?.freeze_at!=null){c.freeze_at=num('clip-freeze-at');changed();}};
-  act('add-sound',()=>choose('audio','sound'));
+  act('add-sound',()=>choose('sound','sound'));
   act('paste-sound',()=>dialog('Add narration or sound effects','One local audio path per line.','',v=>addPaths(splitPaths(v),'sound')));
   act('import-captions',()=>dialog('Import captions','Paste timed subtitles in SRT or WebVTT format.','',async text=>{
     const imported=await api('captions',{text,size:canvas.width/14,canvas_width:canvas.width,style:$('caption-style').value});

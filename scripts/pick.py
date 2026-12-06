@@ -14,8 +14,15 @@ elif kind == 'project':
     value = filedialog.askopenfilename(title='Open Cutgrain project', filetypes=[('Project JSON', '*.json')], parent=root)
     paths = [value] if value else []
 else:
-    paths = list(filedialog.askopenfilenames(title='Add music' if kind == 'audio' else 'Add photos and videos', parent=root,
-        filetypes=[('Audio', '*.mp3 *.m4a *.wav *.flac *.opus *.ogg')] if kind == 'audio' else
-        [('Photos and videos', '*.jpg *.jpeg *.png *.webp *.bmp *.mp4 *.mov *.mkv *.webm *.avi *.m4v'), ('All files', '*.*')]))
+    audio = '*.mp3 *.m4a *.wav *.flac *.opus *.ogg *.aac'
+    video = '*.mp4 *.mov *.mkv *.webm *.avi *.m4v'
+    images = '*.jpg *.jpeg *.png *.webp *.bmp'
+    title, files = {
+        'audio': ('Add music', [('Audio', audio)]),
+        'sound': ('Add audio layer', [('Audio and video files', f'{audio} {video}')]),
+        'media': ('Add photos and videos', [('Photos and videos', f'{images} {video}')]),
+    }[kind]
+    paths = list(filedialog.askopenfilenames(title=title, parent=root,
+                                           filetypes=[*files, ('All files', '*.*')]))
 root.destroy()
 print(json.dumps(paths, ensure_ascii=False))

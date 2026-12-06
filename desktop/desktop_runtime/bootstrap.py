@@ -150,6 +150,8 @@ def shell_handler(state, renderer, tool_jobs, command_catalog, recipes, caption_
         "/command-tools.css": "command-tools.css", "/command-tools.js": "command-tools.js",
         "/workbench.css": "workbench.css", "/workbench.js": "workbench.js",
         "/source-monitor.js": "source-monitor.js", "/timeline-edits.js": "timeline-edits.js",
+        "/layer-edits.js": "layer-edits.js",
+        "/live-layers.js": "live-layers.js",
         "/timeline-workbench.css": "timeline-workbench.css", "/timeline-workbench.js": "timeline-workbench.js",
     }
     injections = (
@@ -162,6 +164,8 @@ def shell_handler(state, renderer, tool_jobs, command_catalog, recipes, caption_
         '<link rel="stylesheet" href="/workbench.css">'
         '<link rel="stylesheet" href="/timeline-workbench.css">'
         '<script src="/timeline-edits.js" defer></script>'
+        '<script src="/layer-edits.js" defer></script>'
+        '<script src="/live-layers.js" defer></script>'
         '<script src="/workbench.js" defer></script>'
         '<script src="/source-monitor.js" defer></script>'
         '<script src="/timeline-workbench.js" defer></script>'

@@ -67,6 +67,14 @@
   monitors.append(monitorTabs, source, program);
   program.querySelector('h2').textContent = 'Program';
   program.id = 'cg-program';
+  program.tabIndex = -1;
+  program.setAttribute('aria-label', 'Program monitor');
+  for (const monitor of [source, program]) {
+    monitor.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || event.target.closest('button, input, select, textarea, a, summary')) return;
+      monitor.focus({preventScroll: true});
+    });
+  }
   sourceTab.setAttribute('aria-controls', source.id);
   programTab.setAttribute('aria-controls', program.id);
   const sourcePaneQuery = matchMedia('(max-width: 1030px)');
@@ -114,14 +122,35 @@
   panelTabs.setAttribute('role', 'tablist');
   panelTabs.setAttribute('aria-label', 'Inspector panels');
   const panelScroll = node('div', 'cg-panel-scroll');
+  const clipEffectControls = $('clip-effects');
+  const clipEffectSection = node('details', 'panel cg-effect-controls');
+  clipEffectSection.id = 'cg-selected-effects';
+  clipEffectSection.open = true;
+  const clipEffectSummary = node('summary', '', 'Selected clip');
+  const clipEffectShortcut = button('cg-open-clip-effects', 'Edit clip effects');
+  clipEffectShortcut.onclick = () => {
+    selectPanel('effects');
+    clipEffectSection.open = true;
+    clipEffectSummary.focus();
+  };
+  clipEffectControls.closest('details').replaceWith(clipEffectShortcut);
+  clipEffectSection.append(clipEffectSummary, clipEffectControls);
+  const movieEffectControls = view.querySelector('.effects-panel');
+  const movieEffectSection = node('details', 'panel cg-effect-controls');
+  movieEffectSection.id = 'cg-movie-effects';
+  movieEffectSection.append(node('summary', '', 'Whole movie'), $('global-effects'));
+  movieEffectControls.remove();
+  const noClipEffects = node('p', 'hint cg-effects-empty', 'Select a timeline clip to edit its effects.');
+  const effectRecipes = $('effect-recipes');
+  effectRecipes.querySelector('summary').textContent = 'Advanced recipes';
   const oldClip = [...inspector.children];
   inspector.append(inspectorHeader, panelTabs, panelScroll);
 
   const definitions = [
     ['clip', 'Clip', oldClip],
-    ['effects', 'Effects', [$('effect-recipes'), view.querySelector('.effects-panel')]],
-    ['layers', 'Layers', [...view.querySelectorAll('.overlays-panel,.titles,.annotations-panel')]],
-    ['audio', 'Audio', [...view.querySelectorAll('.sound,.audio-panel')]],
+    ['effects', 'Effects', [clipEffectSection, noClipEffects, movieEffectSection, effectRecipes]],
+    ['layers', 'Layers', ['.overlays-panel', '.titles', '.annotations-panel'].map(selector => view.querySelector(selector))],
+    ['audio', 'Audio', ['.audio-panel', '.sound'].map(selector => view.querySelector(selector))],
     ['review', 'Review', [$('timeline-review'), $('rhythm-review')]],
     ['export', 'Export', [view.querySelector('.export')]]
   ];
@@ -171,7 +200,6 @@
   selectPanel('clip', {open: false});
 
   $('timeline-review').open = true;
-  $('effect-recipes').open = true;
 
   const transitionControls = node('section', 'cg-transition-controls');
   transitionControls.setAttribute('aria-labelledby', 'cg-transition-title');
@@ -208,6 +236,9 @@
     const clip = clips[selected];
     nameLabel.textContent = clip?.name || 'Clip settings';
     nameLabel.title = clip?.name || '';
+    clipEffectSection.hidden = !clip;
+    noClipEffects.hidden = !!clip;
+    clipEffectSummary.textContent = clip ? 'Selected clip · ' + clip.name : 'Selected clip';
     if (clip?.freeze_at != null) freeze.open = true;
   };
   const drawHint = $('drawing-hint');
@@ -270,10 +301,12 @@
   const keyList = node('dl');
   for (const [action, input] of [
     ['Open / start a project', 'Ctrl+O / Ctrl+N'],
-    ['Play / pause focused monitor', 'Space'], ['Step one timeline frame', 'Left / Right'],
-    ['First / last frame', 'Home / End'], ['Mark source in / out', 'I / O'],
+    ['Play / pause focused monitor', 'Space'], ['Step one frame in focused monitor', 'Left / Right'],
+    ['First / last frame of focused monitor', 'Home / End'], ['Mark source in / out', 'I / O'],
     ['Add marked source to timeline', 'Enter in Source'], ['Split clip at playhead', 'S / Ctrl+K'],
-    ['Remove selected clip', 'Delete'], ['Undo / redo timeline edit', 'Ctrl+Z / Ctrl+Shift+Z'],
+    ['Remove selected clip or layer', 'Delete'], ['Nudge focused layer one frame', 'Alt+Left / Alt+Right'],
+    ['Bypass snapping during a drag', 'Hold Alt'],
+    ['Undo / redo timeline edit', 'Ctrl+Z / Ctrl+Shift+Z'],
     ['Save project', 'Ctrl+S']
   ]) {
     keyList.append(node('dt', '', action), node('dd', '', input));
@@ -359,7 +392,34 @@
   later.setAttribute('aria-label', later.title);
   const undo = button('cg-undo', 'Undo', 'Undo the last timeline edit (Ctrl+Z)');
   const redo = button('cg-redo', 'Redo', 'Redo the last timeline edit (Ctrl+Shift+Z)');
-  timelineTools.append(split, trim, remove, earlier, later, undo, redo);
+  const addLayerButton = button('cg-add-layer', '+ Layer', 'Add a video, photo, or audio layer at the playhead');
+  const addLayerMenu = node('div', 'cg-trim-menu');
+  addLayerMenu.id = 'cg-add-layer-menu';
+  addLayerMenu.setAttribute('popover', 'auto');
+  addLayerMenu.setAttribute('aria-label', 'Add a timeline layer');
+  addLayerButton.setAttribute('popovertarget', addLayerMenu.id);
+  addLayerButton.setAttribute('aria-haspopup', 'true');
+  for (const [collection, name, picker] of [
+    ['overlays', 'Video or photo layer', 'media'], ['audio_tracks', 'Audio layer', 'sound']
+  ]) {
+    const option = button('cg-add-' + collection, name);
+    option.onclick = async () => {
+      addLayerMenu.hidePopover();
+      const expected = revision, frame = timelineFrame();
+      try {
+        const {paths} = await api('pick', {kind: picker});
+        if (!paths.length) return;
+        const {items} = await api('import', {paths});
+        if (expected !== revision) throw new Error('The project changed. Choose the files again.');
+        await addLayers(collection, frame, items);
+      } catch (error) {
+        status(error.message, true);
+      }
+    };
+    addLayerMenu.append(option);
+  }
+  addLayerButton.addEventListener('click', () => placeTimelineMenu(addLayerMenu, addLayerButton.getBoundingClientRect()));
+  timelineTools.append(split, trim, remove, earlier, later, undo, redo, addLayerButton, addLayerMenu);
   timelineHead.querySelector('h2').after(timelineTools);
   const divider = node('div', 'cg-workspace-divider');
   divider.id = 'cg-timeline-divider';
@@ -454,11 +514,17 @@
   activity.append(jobs, globalNotice, activityClose);
   document.body.append(activity);
   let activityOpen = false;
+  function positionActivity() {
+    if (activity.hidden) return;
+    const belowTabs = Math.max(toolbar.getBoundingClientRect().bottom, panelTabs.getBoundingClientRect().bottom);
+    activity.style.setProperty('--activity-top', Math.ceil(belowTabs + 6) + 'px');
+  }
   function refreshActivity() {
     const available = !jobs.hidden || !globalNotice.hidden;
     activity.hidden = !available || !activityOpen;
     activityToggle.hidden = !available;
     activityToggle.setAttribute('aria-expanded', String(!activity.hidden));
+    positionActivity();
   }
   function showActivity() {
     activityOpen = true;
@@ -476,6 +542,18 @@
     hideActivity();
     activityToggle.focus();
   };
+  document.addEventListener('pointerdown', event => {
+    if (!activity.hidden && !activity.contains(event.target) && !activityToggle.contains(event.target)) hideActivity();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || activity.hidden || !activity.contains(document.activeElement)) return;
+    event.preventDefault();
+    hideActivity();
+    activityToggle.focus();
+  });
+  const activityPosition = new ResizeObserver(positionActivity);
+  activityPosition.observe(toolbar);
+  activityPosition.observe(panelTabs);
   const activityUpdates = new MutationObserver(changes => {
     if (changes.some(change => !change.target.hidden)) activityOpen = true;
     refreshActivity();
@@ -489,6 +567,7 @@
   let redoStack = [];
   let updating = false;
   let checking = false;
+  let layerSelection = null;
   let frameLoop = null;
   let clockStart = 0;
   let frameStart = 0;
@@ -517,14 +596,40 @@
 
   function timelineFrame() { return port.timelineFrame(); }
   function frameCount() { return Math.max(0, clipFrames(total())); }
+  function layerItems(collection) {
+    return {overlays, audio_tracks: audioTracks, texts, annotations, music: [music]}[collection];
+  }
+  function selectedLayer() {
+    const {collection, index, item} = layerSelection || {};
+    return item && layerItems(collection)?.[index] === item ? layerSelection : null;
+  }
+  function selectLayer(collection, index) {
+    const item = layerItems(collection)?.[index];
+    layerSelection = item ? {collection, index, item} : null;
+    updateTimelineControls();
+    window.CutgrainLayerTimeline?.paintSelection();
+  }
+  const isMediaLayer = collection => collection === 'overlays' || collection === 'audio_tracks';
+  $('timeline-track').addEventListener('click', event => {
+    if (event.target.closest('.timeline-clip')) selectLayer(null);
+  });
+  $('media-list').addEventListener('click', event => {
+    if (event.target.closest('[data-select]')) selectLayer(null);
+  });
+
   function updateTimelineControls() {
     const clip = clips[selected];
-    const valid = !!clip && !checking;
+    const layer = selectedLayer();
+    const valid = !!clip && !checking && !layer;
     const frame = timelineFrame();
     const offset = valid ? frame - clipFrames(clipTime(selected)) : 0;
     split.disabled = trim.disabled = !valid || offset <= 0 || offset >= clipFrames(clip.duration);
     trimIn.disabled = trimOut.disabled = trim.disabled;
-    remove.disabled = !valid;
+    remove.disabled = !(valid || (!checking && isMediaLayer(layer?.collection)));
+    remove.title = layer ? 'Remove selected layer (Delete)' : 'Remove selected clip (Delete)';
+    addLayerButton.disabled = checking || !clips.length;
+    addLayerButton.title = clips.length ? 'Add a video, photo, or audio layer at the playhead'
+      : 'Add a clip to Picture before adding a layer';
     earlier.disabled = !valid || selected <= 0;
     later.disabled = !valid || selected >= clips.length - 1;
     undo.disabled = checking || !undoStack.length;
@@ -544,7 +649,7 @@
     $('preview-label').hidden = !composed;
     modeLabel.hidden = composed;
     modeLabel.title = composed ? 'Composited picture and mixed sound'
-      : 'Fast picture and clip audio. Render preview for transitions, effects and the full mix.';
+      : 'Fast picture, layers, and clip audio. Render preview for transitions, advanced effects, and the full mix.';
     program.classList.toggle('cg-exact', composed);
   }
 
@@ -552,6 +657,7 @@
     if (frameLoop !== null) cancelAnimationFrame(frameLoop);
     frameLoop = null;
     player.pause();
+    window.CutgrainLiveLayers?.pause();
     updateTimelineControls();
   }
 
@@ -649,7 +755,8 @@
   };
 
   function checkpoint(label) {
-    return {clips: [...clips], selected, frame: timelineFrame(), label};
+    return {clips: [...clips], overlays: [...overlays], audioTracks: [...audioTracks],
+      layer: selectedLayer(), selected, frame: timelineFrame(), label};
   }
 
   function useCheckpoint(state) {
@@ -658,6 +765,15 @@
     try {
       clips = state.clips;
       selected = state.selected;
+      layerSelection = state.layer || null;
+      if (state.overlays && !sameLayers(overlays, state.overlays)) {
+        overlays = state.overlays;
+        renderOverlays();
+      }
+      if (state.audioTracks && !sameLayers(audioTracks, state.audioTracks)) {
+        audioTracks = state.audioTracks;
+        renderSounds();
+      }
       changed();
       renderMedia();
       renderInspector();
@@ -669,12 +785,94 @@
     }
   }
 
-  function push(previous, replacement, selectedIndex, frame, message) {
+  function sameLayers(current, incoming) {
+    return current.length === incoming.length && current.every((item, index) => item === incoming[index]);
+  }
+
+  function pushEdit(previous, next, message) {
     undoStack.push(previous);
     if (undoStack.length > limit) undoStack.shift();
     redoStack = [];
-    useCheckpoint({clips: replacement, selected: selectedIndex, frame});
+    useCheckpoint(next);
     status(message);
+  }
+
+  function placeTimelineMenu(menu, bounds) {
+    menu.style.setProperty('--trim-left', Math.max(6, Math.min(bounds.left, innerWidth - 205)) + 'px');
+    menu.style.setProperty('--trim-bottom', Math.max(6, innerHeight - bounds.top + 4) + 'px');
+  }
+
+  async function commitLayer(collection, label, build) {
+    if (!config || checking || !clips.length) return false;
+    pauseProgram();
+    status();
+    checking = true;
+    updateTimelineControls();
+    const expected = revision;
+    const before = checkpoint(label);
+    try {
+      const draft = project();
+      const {recipe, origins, index, frame = before.frame} = build(draft, [...layerItems(collection)]);
+      if (recipe === draft && index === undefined) return false;
+      const {project: accepted} = await api('validate', {project: recipe});
+      if (expected !== revision) throw new Error('The project changed. Try this layer edit again.');
+      const old = layerItems(collection);
+      const inputs = new Map(old.map((item, i) => [item, draft[collection][i]]));
+      const replacement = origins.map((origin, i) => recipe[collection][i] === inputs.get(origin)
+        ? origin : port.layerWithRecipe(collection, origin, accepted[collection][i]));
+      const layer = index >= 0 ? {collection, index, item: replacement[index]} : null;
+      const field = collection === 'overlays' ? 'overlays' : 'audioTracks';
+      pushEdit(before, {...before, [field]: replacement, frame, layer}, label + '.');
+      selectMonitor('program');
+      return true;
+    } catch (error) {
+      status(error.message, true);
+      return false;
+    } finally {
+      checking = false;
+      updateTimelineControls();
+    }
+  }
+
+  function editLayer(collection, index, action, delta) {
+    if (!isMediaLayer(collection) || !layerItems(collection)[index]) return false;
+    const labels = {move: 'Move layer', 'trim-in': 'Trim layer start', 'trim-out': 'Trim layer end',
+      forward: 'Bring layer forward', back: 'Send layer back', remove: 'Remove layer'};
+    return commitLayer(collection, labels[action], (draft, origins) => {
+      const origin = origins[index];
+      const {project: recipe, index: next} = window.CutgrainLayerEdits.edit(
+        draft, {collection, index, action, delta},
+        {sourceDuration: origin.sourceDuration ?? origin.duration, isImage: origin.image});
+      if (recipe === draft) return {recipe};
+      if (action === 'remove') origins.splice(index, 1);
+      else if (index !== next) [origins[index], origins[next]] = [origins[next], origins[index]];
+      return {recipe, origins, index: next};
+    });
+  }
+
+  function addLayers(collection, frame, items, sourceRange) {
+    return commitLayer(collection, items.length === 1 ? 'Add layer' : 'Add layers', (draft, origins) => {
+      const visual = collection === 'overlays';
+      if (items.some(item => visual ? !item.image && !item.video : !item.audio)) {
+        throw new Error(visual ? 'Choose a video or photo.' : 'Choose a file with sound.');
+      }
+      if (origins.length + items.length > (visual ? 32 : 64)) {
+        throw new Error(visual ? 'The timeline can hold 32 video or photo layers.' : 'The timeline can hold 64 audio layers.');
+      }
+      const start = frame / canvas.fps;
+      const rows = items.map(item => {
+        const available = visual && item.image ? (sourceRange?.duration ?? 3)
+          : (item.sourceDuration ?? item.duration) - (sourceRange?.start ?? 0);
+        const requested = sourceRange?.duration ?? (visual ? Math.min(3, available) : available);
+        const length = Math.min(total() - start, requested, available);
+        if (length < .01) throw new Error('Move the playhead earlier or choose a source with more media.');
+        const media = {path: item.path, name: item.name, start, source_start: sourceRange?.start ?? 0};
+        return visual ? {...media, end: start + length, width: .38, opacity: 1, x: .57, y: .06, fit: 'contain'}
+          : {...media, duration: length, volume: 1, role: 'sfx'};
+      });
+      return {recipe: {...draft, [collection]: [...draft[collection], ...rows]},
+        origins: [...origins, ...items], index: origins.length, frame};
+    });
   }
 
   function undoEdit(direction) {
@@ -685,7 +883,7 @@
     if (!state) return;
     to.push(checkpoint(state.label));
     useCheckpoint(state);
-    status((direction > 0 ? 'Redid ' : 'Undid ') + state.label.toLowerCase() + '.');
+    status((direction > 0 ? 'Redone' : 'Undone') + ' · ' + state.label);
   }
   undo.onclick = () => undoEdit(-1);
   redo.onclick = () => undoEdit(1);
@@ -767,7 +965,7 @@
       } else if (kind === 'trim' && (value === 'in' || value === 'left')) {
         frame = clipFrames(clipTime(index));
       }
-      push(before, replacement, next, frame, label + '.');
+      pushEdit(before, {clips: replacement, selected: next, frame}, label + '.');
       selectMonitor('program');
       return true;
     } catch (error) {
@@ -793,7 +991,11 @@
     trimMenu.hidePopover();
     perform('trim', selected, 'right', timelineFrame() - clipFrames(clipTime(selected)) - clipFrames(clips[selected].duration));
   };
-  remove.onclick = () => perform('remove', selected);
+  remove.onclick = () => {
+    const layer = selectedLayer();
+    if (layer) editLayer(layer.collection, layer.index, 'remove');
+    else perform('remove', selected);
+  };
   earlier.onclick = () => perform('move', selected, selected - 1);
   later.onclick = () => perform('move', selected, selected + 1);
 
@@ -803,6 +1005,7 @@
     const clip = clips[index];
     if (!clip || checking) return;
     event.preventDefault();
+    selectLayer(null);
     const rect = target.getBoundingClientRect();
     const x = event.clientX || rect.left;
     const y = event.clientY || rect.bottom;
@@ -859,6 +1062,7 @@
   const originalLoad = loadProject;
   loadProject = async (path, options) => {
     const before = clips;
+    const previousOverlays = overlays;
     pauseProgram();
     await originalLoad(path, options);
     if (before === clips) return;
@@ -870,7 +1074,10 @@
       // Saving during a bin restore should not forget sources that are still loading.
       await sourceBin?.waitForRestoredMedia();
       if (projectPath !== savedPath) return;
-      sourceBin?.reset(true, before);
+      sourceBin?.reset(true, [
+        ...before.map((media, index) => [media, clips[index]]),
+        ...previousOverlays.map((media, index) => [media, overlays[index]])
+      ]);
       await sourceBin?.remember(savedPath);
     } else {
       sourceBin?.reset(false);
@@ -880,16 +1087,17 @@
     updateTimelineControls();
     selectMonitor('program');
   };
-  $('new-project').addEventListener('click', () => {
-    const before = clips;
-    queueMicrotask(() => {
-      if (clips === before || projectPath) return;
-      pauseProgram();
-      window.CutgrainSourceMonitor?.reset(false);
-      selectMonitor('program');
-      status();
-    });
-  }, {capture: true});
+  function onNewProject() {
+    undoStack = [];
+    redoStack = [];
+    pauseProgram();
+    selectLayer(null);
+    window.VideoToolsRecipe?.clearDraft();
+    window.CutgrainSourceMonitor?.reset(false);
+    selectMonitor('program');
+    selectPanel('clip', {open: false});
+    status();
+  }
   $('convert-tab').addEventListener('click', () => {
     pauseProgram();
     window.CutgrainSourceMonitor?.pause();
@@ -898,6 +1106,7 @@
 
   function inspectTransition(index) {
     if (!clips[index]) return;
+    selectLayer(null);
     pauseProgram();
     selectClip(index);
     if (index + 1 < clips.length) port.seek(Math.max(0, clipFrames(clipTime(index + 1)) - 1));
@@ -906,7 +1115,7 @@
     $('clip-transition').focus({preventScroll: true});
   }
 
-  function focusLayer(kind, index) {
+  function focusLayer(kind, index, focusField = false) {
     const choices = {
       overlays: ['layers', 'overlay-list'],
       texts: ['layers', 'text-list'],
@@ -916,19 +1125,58 @@
     };
     const [tab, list] = choices[kind] || [];
     if (!tab) return;
+    selectLayer(kind, index);
     selectPanel(tab);
     const parent = $(list);
     const target = kind === 'music' ? parent : parent.children[index];
     if (!target) return;
-    target.querySelector('details')?.setAttribute('open', '');
-    target.scrollIntoView({block: 'nearest'});
-    const focus = target.querySelector('input, button, select, textarea');
-    focus?.focus({preventScroll: true});
+    target.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    if (focusField) target.querySelector('input, select, textarea')?.focus({preventScroll: true});
+  }
+
+  function layerOptions(menu, entry, event) {
+    const {collection, index, first, last} = entry;
+    const frame = timelineFrame();
+    const position = event.target.getBoundingClientRect();
+    const picture = collection === 'overlays';
+    const within = frame > first && frame < last;
+    selectLayer(collection, index);
+    const items = [
+      ['Layer settings', true, () => focusLayer(collection, index, true)],
+      ['Move start to playhead', frame !== first && frame + last - first <= frameCount(),
+        () => editLayer(collection, index, 'move', frame - first)],
+      ['Trim start to playhead', within, () => editLayer(collection, index, 'trim-in', frame - first)],
+      ['Trim end to playhead', within, () => editLayer(collection, index, 'trim-out', frame - last)]
+    ];
+    if (picture) {
+      const overlay = overlays[index];
+      items.push(
+        ['Bring forward', index < overlays.length - 1, () => editLayer(collection, index, 'forward')],
+        ['Send back', index > 0, () => editLayer(collection, index, 'back')]);
+      if (overlay.audio) items.push(['Add its audio', audioTracks.length < 64, () => {
+        addLayers('audio_tracks', first, [overlay],
+          {start: overlay.source_start || 0, duration: (overlay.end ?? total()) - overlay.start});
+      }]);
+    }
+    items.push(['Remove layer', true, () => editLayer(collection, index, 'remove')]);
+    menu.replaceChildren(...items.map(([name, enabled, action]) => {
+      const option = node('button', '', name);
+      option.type = 'button';
+      option.disabled = !enabled;
+      option.onclick = () => { menu.hidePopover(); action(); };
+      return option;
+    }));
+    placeTimelineMenu(menu, {left: event.clientX || position.left, top: event.clientY || position.top});
+    menu.showPopover();
+    menu.querySelector('button').focus();
   }
 
   function reveal(target) {
     const pane = target.closest('.cg-pane');
-    if (pane) selectPanel(pane.id.slice('cg-panel-'.length));
+    if (!pane) return;
+    selectPanel(pane.id.slice('cg-panel-'.length));
+    for (let section = target.closest('details'); section && pane.contains(section);
+      section = section.parentElement.closest('details')) section.open = true;
   }
 
   function showProgram(closeCompactDrawer = false) {
@@ -946,7 +1194,7 @@
       return;
     }
     if (event.defaultPrevented || viewsHidden() || event.altKey || event.isComposing ||
-        document.querySelector('dialog[open], #desktop-effects-index:popover-open, #cg-trim-menu:popover-open, #cg-clip-menu:popover-open, #cg-monitor-sound-menu:popover-open')) return;
+        document.querySelector('dialog[open], #desktop-effects-index:popover-open, .cg-trim-menu:popover-open, #cg-monitor-sound-menu:popover-open')) return;
     const key = event.key.toLowerCase();
     const accelerated = event.ctrlKey || event.metaKey;
     if (accelerated && ['s', 'o', 'n'].includes(key)) {
@@ -959,8 +1207,11 @@
     }
     const editingField = event.target.closest('input:not([type=range]), textarea, select, [contenteditable], [role="tab"]');
     if (editingField || (event.target.matches('input[type=range]') && ['arrowleft', 'arrowright', 'home', 'end'].includes(key))) return;
+    const sourceFocused = source.contains(event.target) || event.target === sourceTab ||
+      (event.target === document.body && sourcePaneQuery.matches && monitors.dataset.view === 'source');
     if (accelerated) {
       if (!['z', 'y', 'k'].includes(key)) return;
+      if (key === 'k' && sourceFocused) return;
       event.preventDefault();
       if (key === 'k') {
         if (!event.repeat && !split.disabled) split.click();
@@ -970,8 +1221,12 @@
       return;
     }
     if (event.repeat && ['s', 'delete', ' ', 'enter', 'i', 'o'].includes(key)) return;
-    const sourceFocused = source.contains(event.target) || (sourcePaneQuery.matches && monitors.dataset.view === 'source');
     const sourceApi = window.CutgrainSourceMonitor;
+    if (sourceFocused && ['arrowleft', 'arrowright', 'home', 'end'].includes(key)) {
+      event.preventDefault();
+      sourceApi?.navigate(key);
+      return;
+    }
     const actions = {
       s: () => { if (!split.disabled) split.click(); },
       delete: () => { if (!remove.disabled) remove.click(); },
@@ -989,7 +1244,7 @@
       event.preventDefault();
       if (key === 'enter') sourceApi?.append();
       else sourceApi?.mark(key === 'i' ? 'in' : 'out');
-    } else if (Object.hasOwn(actions, key)) {
+    } else if (!sourceFocused && Object.hasOwn(actions, key)) {
       event.preventDefault();
       actions[key]();
     }
@@ -999,7 +1254,8 @@
 
   window.CutgrainWorkbench = {
     library, recentClips, source, emptyImport, emptyAdd,
-    seek, timelineFrame, perform, focusLayer, inspectTransition, reveal, selectMonitor, showBin, showProgram,
+    seek, timelineFrame, perform, addLayers, editLayer, selectLayer, selectedLayer, isMediaLayer, focusLayer, layerOptions, onNewProject,
+    inspectTransition, reveal, selectMonitor, showBin, showProgram,
     activePanel: () => panelName,
     isPlayingLive: () => frameLoop !== null,
     pauseProgram, showActivity, hideActivity, applyProgramVolume, latestTimelineStatus: () => timelineStatus.textContent

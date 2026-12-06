@@ -175,14 +175,13 @@ async function main() {
     await page.locator('#desktop-effects-button').waitFor();
     await page.waitForFunction(() => !!projectPath && clips.length === 2);
     const outline = page.locator('#annotation-preview');
-    const player = page.locator('#player');
     await page.waitForFunction(() => $('player').readyState >= HTMLMediaElement.HAVE_METADATA);
     assert.equal(await outline.isVisible(), false, 'The timed outline is hidden before its start');
-    await player.evaluate(element => { element.currentTime = .51; });
+    await page.evaluate(() => window.CutgrainWorkbench.seek(12));
     await outline.locator('polygon').waitFor({state:'visible'});
-    await player.evaluate(element => { element.currentTime = 1.01; });
+    await page.evaluate(() => window.CutgrainWorkbench.seek(24));
     await outline.waitFor({state:'hidden'});
-    progress.push('Selected-clip highlights follow their authored time interval');
+    progress.push('Program highlights follow their authored output-frame interval');
     const config = await route(page, 'config');
     const {recipes} = await route(page, 'desktop/motion');
     assert.deepEqual(Object.keys(recipes).sort(), recipeNames);

@@ -379,6 +379,19 @@
         id: source.id, image: source.image, video: source.video, sourceDuration: source.sourceDuration};
       sourceClips.set(result, raw);
       return result;
+    },
+    layerWithRecipe(collection, source, raw) {
+      const {audio, ...spec} = raw;
+      const result = {...source, ...spec};
+      if (collection === 'audio_tracks') {
+        result.settings = audio;
+        result.sourceDuration = source.sourceDuration ?? source.duration;
+      } else if (Object.hasOwn(raw, 'audio')) {
+        result.audio = source.audio;
+      }
+      const original = sourceLayers.get(source);
+      if (original) sourceLayers.set(result, original);
+      return result;
     }
   };
 

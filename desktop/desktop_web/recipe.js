@@ -81,17 +81,6 @@
       if (dialog.open) dialog.close();
     },
   };
-  $('new-project').addEventListener('click', event => {
-    if (!window.VideoToolsRecipe.confirmDiscard()) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return;
-    }
-    const previousClips = clips;
-    queueMicrotask(() => {
-      if (clips !== previousClips) window.VideoToolsRecipe.clearDraft();
-    });
-  }, {capture: true});
   function show(message, error = false) {
     status.textContent = message;
     status.classList.toggle('error', error);

@@ -297,7 +297,7 @@ def make_handler(state):
                     return self.json({"items": [state.item(path) for path in paths]})
                 if route.path == "/api/pick":
                     kind = data.get("kind", "media")
-                    if kind not in ("media", "audio", "project", "folder"):
+                    if kind not in ("media", "audio", "sound", "project", "folder"):
                         raise ValueError("Invalid chooser kind")
                     return self.json({"paths": picker(kind)})
                 if route.path == "/api/load":

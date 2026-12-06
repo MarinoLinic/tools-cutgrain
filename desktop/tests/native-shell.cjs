@@ -520,7 +520,7 @@ async function run(exe, root) {
     await expectExit(review, closeJob.children);
     assert.equal(prompts.length, 2);
     assert.match(prompts[0], /cancel the running export/i);
-    assert.match(prompts[1], /unsaved project edits/i);
+    assert.match(prompts[1], /unsaved(?: project)? edits/i);
     await assert.rejects(fs.stat(closeFile), {code: 'ENOENT'});
     phase.guardedClose = {rejectionKeptEncoderRunning: true, acceptedPrompts: prompts, code: 0,
       exited: closeJob.children.map(row => row.Name)};

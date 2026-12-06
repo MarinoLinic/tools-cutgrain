@@ -42,16 +42,26 @@
   lane.prepend(ruler, pinnedPicture);
   const transitionBand = node('div', 'cg-transition-band');
   const layers = node('div', 'cg-layer-tracks');
+  const layerGhost = node('div', 'cg-layer-ghost');
+  layerGhost.hidden = true;
+  layerGhost.setAttribute('aria-hidden', 'true');
+  const layerMenu = node('div', 'cg-trim-menu');
+  layerMenu.id = 'cg-layer-menu';
+  layerMenu.setAttribute('popover', 'auto');
+  layerMenu.setAttribute('aria-label', 'Timeline layer actions');
+  timeline.append(layerMenu);
   const playhead = node('div', 'cg-playhead');
   const ghost = node('div', 'cg-trim-ghost');
   const insertion = node('div', 'cg-drop-marker');
+  const snapLine = node('div', 'cg-snap-line');
   playhead.setAttribute('aria-hidden', 'true');
   ghost.setAttribute('aria-hidden', 'true');
   insertion.setAttribute('aria-hidden', 'true');
-  ghost.hidden = insertion.hidden = true;
+  snapLine.setAttribute('aria-hidden', 'true');
+  ghost.hidden = insertion.hidden = snapLine.hidden = true;
   const empty = node('div', 'cg-empty-picture', 'Add footage from Source to start the edit.');
   pinnedPicture.append(track, empty, transitionBand);
-  lane.append(layers, playhead, ghost, insertion);
+  lane.append(layers, playhead, ghost, insertion, snapLine);
 
   function insertAt(clientX) {
     if (!length) return 0;
@@ -61,20 +71,33 @@
     return before < 0 ? spans.length : before;
   }
 
-  let sourceDrop = false;
+  let sourceDrop = false, dropTargets = [];
   function clearSourceDrop() {
     if (!sourceDrop) return;
     sourceDrop = false;
     insertion.hidden = true;
+    snapLine.hidden = true;
     empty.classList.remove('cg-drop-ready');
   }
   viewport.addEventListener('dragover', event => {
     const source = window.CutgrainSourceMonitor;
     if (!source || !event.dataTransfer.types.includes(source.dragType)) return;
+    const visualLayers = event.target.closest('.cg-lane-overlays');
+    if (!visualLayers && !event.target.closest('.cg-pinned-picture')) {
+      clearSourceDrop();
+      return;
+    }
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
+    if (!sourceDrop) dropTargets = snapTargets();
     sourceDrop = true;
+    if (visualLayers) {
+      position(insertion, dropFrame(event));
+      insertion.hidden = false;
+      return;
+    }
     const index = insertAt(event.clientX);
+    snapLine.hidden = true;
     if (length) {
       position(insertion, index < spans.length ? spans[index].start : length);
       insertion.hidden = false;
@@ -88,25 +111,44 @@
   viewport.addEventListener('drop', event => {
     const source = window.CutgrainSourceMonitor;
     if (!source || !event.dataTransfer.types.includes(source.dragType)) return;
+    const visualLayers = event.target.closest('.cg-lane-overlays');
+    if (!visualLayers && !event.target.closest('.cg-pinned-picture')) {
+      clearSourceDrop();
+      return;
+    }
     event.preventDefault();
     const entry = source.entryForDrag(event.dataTransfer.getData(source.dragType));
     const index = insertAt(event.clientX);
+    const frame = visualLayers ? dropFrame(event) : 0;
     clearSourceDrop();
-    if (entry) window.CutgrainWorkbench.perform('insert', index, entry);
+    if (!entry) return;
+    if (visualLayers) {
+      window.CutgrainWorkbench.addLayers('overlays', frame, [entry.clip], entry.recipe);
+    } else {
+      window.CutgrainWorkbench.perform('insert', index, entry);
+    }
   });
   document.addEventListener('dragend', clearSourceDrop);
 
   const zoom = node('div', 'cg-timeline-zoom');
-  zoom.setAttribute('aria-label', 'Timeline zoom');
+  zoom.setAttribute('aria-label', 'Timeline view controls');
   const fit = button('Fit', 'Fit timeline to window', () => setZoom(1));
   const less = button('\u2212', 'Zoom out timeline', () => setZoom(scale / 1.65));
   const more = button('+', 'Zoom in timeline', () => setZoom(scale * 1.65));
-  zoom.append(less, more, fit);
+  let snapping = true;
+  const snap = button('Snap', 'Snap to playhead, cuts, markers, and layers. Hold Alt to bypass.', () => {
+    snapping = !snapping;
+    snap.setAttribute('aria-pressed', String(snapping));
+    snapLine.hidden = true;
+  });
+  snap.id = 'cg-timeline-snap';
+  snap.setAttribute('aria-pressed', 'true');
+  zoom.append(snap, less, more, fit);
   const heading = timeline.querySelector('.panel-heading');
   if (heading) heading.append(zoom);
   else transport.before(zoom);
 
-  let spans = [], length = 0, scale = 1, focusedLayer = null;
+  let spans = [], length = 0, scale = 1;
   let timingSignature = '', layerSignature = '', tickSignature = '', markerSignature = '';
   let gesture = null, suppressClick = false, scrubRequest = 0, dragScrollRequest = 0;
   let layoutRequest = 0;
@@ -121,6 +163,48 @@
       ':' + two(seconds % 60) + ':' + two(frames % fps);
   };
   const clampFrame = value => Math.min(Math.max(0, length - 1), Math.max(0, Math.round(value)));
+  function frameAt(clientX) {
+    const rect = lane.getBoundingClientRect();
+    return clampFrame((clientX - rect.left) * length / rect.width);
+  }
+  function snapTargets(layer) {
+    const targets = new Set([0, length, Number(seek.value)]);
+    for (const span of spans) targets.add(span.start);
+    for (const mark of markers) targets.add(clipFrames(mark.time));
+    for (const group of currentLayers()) {
+      if (!window.CutgrainWorkbench.isMediaLayer(group.kind)) continue;
+      for (const item of group.items) {
+        if (group.kind === layer?.collection && item.index === layer.index) continue;
+        targets.add(item.first);
+        targets.add(item.last);
+      }
+    }
+    return [...targets].filter(frame => frame >= 0 && frame <= length);
+  }
+
+  function snapGesture(delta, edges, targets, minimum, maximum, bypass) {
+    snapLine.hidden = true;
+    if (!snapping || bypass) return delta;
+    const range = Math.min(7 * length / lane.getBoundingClientRect().width, projectFPS() / 3);
+    let nearest = null, distance = range;
+    for (const target of targets) {
+      for (const edge of edges) {
+        const aligned = target - edge;
+        const difference = Math.abs(delta - aligned);
+        if (aligned < minimum || aligned > maximum || difference > distance) continue;
+        distance = difference;
+        nearest = {target, aligned};
+      }
+    }
+    if (!nearest) return delta;
+    position(snapLine, nearest.target);
+    snapLine.hidden = false;
+    return nearest.aligned;
+  }
+
+  function dropFrame(event) {
+    return snapGesture(frameAt(event.clientX), [0], dropTargets, 0, length - 1, event.altKey);
+  }
   const fraction = frame => 100 * frame / (length || 1) + '%';
   const position = (element, start, end) => {
     element.style.left = fraction(start);
@@ -208,6 +292,7 @@
     paintRuler();
     less.disabled = fit.disabled = !length || scale <= 1;
     more.disabled = !length || scale >= 256 || width >= maximumWidth || width / length >= 96;
+    snap.disabled = !length;
   }
 
   function paintPictures() {
@@ -242,14 +327,16 @@
 
   function currentLayers() {
     if (!length) return [];
-    const end = length / projectFPS();
+    const fps = projectFPS(), end = length / fps;
+    const atOrAfter = seconds => Math.ceil(seconds * fps - 1e-8);
     const clean = (items, role, startOf, endOf, labelOf) => items.map((item, index) => {
-      const first = Math.max(0, clipFrames(startOf(item) ?? 0));
-      const last = Math.min(length, clipFrames(endOf(item) ?? end));
-      return {first, last, name: labelOf(item, index), index, kind: role};
+      const start = startOf(item) ?? 0;
+      const first = Math.max(0, role === 'audio_tracks' ? Math.floor(start * fps + 1e-8) : atOrAfter(start));
+      const last = Math.min(length, atOrAfter(endOf(item) ?? end));
+      return {first, last, name: labelOf(item, index), index, kind: role, image: item.image};
     }).filter(item => item.name && item.last > item.first);
     return [
-      {label: 'Overlays', kind: 'overlays',
+      {label: 'Video & photo layers', kind: 'overlays',
         items: clean(overlays, 'overlays', o => o.start, o => o.end, (o, i) => o.name || 'Overlay ' + (i + 1))},
       {label: 'Captions', kind: 'texts',
         items: clean(texts, 'texts', t => t.start, t => t.end, t => t.text.trim())},
@@ -257,23 +344,26 @@
         items: clean(annotations, 'annotations', a => a.start, a => a.end, (_, i) => 'Outline ' + (i + 1))},
       {label: 'Clip audio', kind: 'clip_audio',
         items: spans.flatMap((span, index) => clips[index].audio && clips[index].volume !== 0 &&
-          clips[index].freeze_at == null ? [{index, kind: 'clip_audio', first: span.start, last: span.next,
+          clips[index].freeze_at == null ? [{index, kind: 'clip_audio', first: span.start, last: span.start + span.frames,
             name: clips[index].name}] : [])},
-      {label: 'Voice & sound', kind: 'audio_tracks',
+      {label: 'Audio layers', kind: 'audio_tracks',
         items: clean(audioTracks, 'audio_tracks', a => a.start, a => a.start + a.duration,
           (a, i) => a.name || 'Audio ' + (i + 1))},
       {label: 'Music', kind: 'music',
         items: music ? clean([music], 'music', () => 0, m => m.loop ? end : Math.min(end, m.duration - m.start),
           m => m.name || 'Music') : []}
-    ].filter(group => group.items.length);
+    ].filter(group => group.items.length || group.kind === 'overlays');
   }
 
   function paintLayerSelection() {
+    const selectedLayer = window.CutgrainWorkbench?.selectedLayer();
+    const focusedLayer = selectedLayer ? selectedLayer.collection + '-' + selectedLayer.index : null;
     layers.querySelectorAll('button').forEach(button => {
       const active = button.dataset.layer === focusedLayer ||
-        button.dataset.layer === 'clip_audio-' + selected;
+        (!focusedLayer && button.dataset.layer === 'clip_audio-' + selected);
       button.setAttribute('aria-pressed', String(active));
     });
+    timeline.classList.toggle('cg-has-layer-selection', !!selectedLayer);
   }
 
   function paintLayers() {
@@ -287,28 +377,66 @@
     const active = document.activeElement?.dataset.layer;
     const newLabels = document.createDocumentFragment(), newTracks = document.createDocumentFragment();
     for (const {label, kind, items} of groups) {
-      const rows = [], titles = node('div', 'cg-track-label cg-layer-label', label);
+      const editable = window.CutgrainWorkbench?.isMediaLayer(kind);
+      const rows = [], titles = node('div', editable ? 'cg-layer-labels-group' : 'cg-track-label cg-layer-label', editable ? '' : label);
       const group = node('div', 'cg-type-lane cg-lane-' + kind);
       group.setAttribute('role', 'group');
       group.setAttribute('aria-label', label);
-      const sorted = items.sort((a, b) => a.first - b.first || a.index - b.index);
+      const sorted = items.slice().sort((a, b) => kind === 'overlays' ? b.index - a.index
+        : kind === 'audio_tracks' ? a.index - b.index : a.first - b.first || a.index - b.index);
       for (const item of sorted) {
-        let row = rows.findIndex(end => end <= item.first);
+        let row = editable ? rows.length : rows.findIndex(end => end <= item.first);
         if (row === -1) row = rows.length;
         rows[row] = item.last;
-        const entry = node('button', 'cg-layer-item', item.name);
+        const rowLabel = kind === 'overlays' ? (item.image ? 'Photo ' : 'Video ') + (item.index + 1)
+          : kind === 'audio_tracks' ? 'Audio ' + (item.index + 1) : label;
+        if (editable) titles.append(node('div', 'cg-track-label cg-layer-row-label', rowLabel));
+        const entry = node('button', 'cg-layer-item' + (editable ? ' cg-editable-layer' : ''), item.name);
         entry.dataset.layer = item.kind + '-' + item.index;
         entry.style.setProperty('--cg-layer-row', row);
         position(entry, item.first, item.last);
         entry.title = item.name + ' (' + labelTime(item.first) + ' to ' + labelTime(item.last) + ')';
-        entry.setAttribute('aria-label', label + ' ' + entry.title);
+        entry.setAttribute('aria-label', rowLabel + ', ' + entry.title);
+        if (editable) {
+          entry.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight Shift+F10 Delete');
+          for (const edge of ['in', 'out']) {
+            const handle = node('span', 'cg-handle cg-handle-' + edge);
+            handle.dataset.edge = edge;
+            handle.setAttribute('aria-hidden', 'true');
+            entry.append(handle);
+          }
+          const target = {collection: kind, index: item.index, first: item.first, last: item.last};
+          entry.addEventListener('pointerdown', event => beginGesture(event, group, entry, item.index, target, row));
+          entry.oncontextmenu = event => {
+            event.preventDefault();
+            window.CutgrainWorkbench.layerOptions(layerMenu, target, event);
+          };
+          entry.onkeydown = event => {
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+              event.preventDefault();
+              window.CutgrainWorkbench.layerOptions(layerMenu, target, event);
+            } else if (event.altKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+              event.preventDefault();
+              window.CutgrainWorkbench.editLayer(kind, item.index, 'move', event.key === 'ArrowLeft' ? -1 : 1);
+            } else if (event.key === 'Delete') {
+              event.preventDefault();
+              window.CutgrainWorkbench.editLayer(kind, item.index, 'remove');
+            }
+          };
+        }
         entry.onclick = () => {
-          focusedLayer = entry.dataset.layer;
-          if (item.kind === 'clip_audio') selectClip(item.index);
-          else window.CutgrainWorkbench?.focusLayer?.(item.kind, item.index);
+          if (item.kind === 'clip_audio') {
+            window.CutgrainWorkbench.selectLayer(null);
+            selectClip(item.index);
+          } else window.CutgrainWorkbench?.focusLayer?.(item.kind, item.index);
           paintLayerSelection();
         };
         group.append(entry);
+      }
+      if (!items.length) {
+        titles.append(node('div', 'cg-track-label cg-layer-row-label', 'Video & photo'));
+        const target = node('span', 'cg-layer-empty', 'Drop a source here or choose + Layer.');
+        group.append(target);
       }
       titles.style.setProperty('--cg-track-rows', rows.length);
       group.style.setProperty('--cg-track-rows', rows.length);
@@ -318,7 +446,11 @@
     trackLabels.replaceChildren(newLabels);
     layers.replaceChildren(newTracks);
     paintLayerSelection();
-    if (active) [...layers.querySelectorAll('button')].find(item => item.dataset.layer === active)?.focus({preventScroll: true});
+    if (active) {
+      const layer = window.CutgrainWorkbench?.selectedLayer();
+      const key = layer ? layer.collection + '-' + layer.index : active;
+      [...layers.querySelectorAll('button')].find(item => item.dataset.layer === key)?.focus({preventScroll: true});
+    }
   }
 
   function updateLayout() {
@@ -374,8 +506,7 @@
 
   function seekAt(clientX) {
     if (!length) return;
-    const rect = lane.getBoundingClientRect();
-    const next = clampFrame((clientX - rect.left) * length / rect.width);
+    const next = frameAt(clientX);
     paintPlayhead(next);
     if (scrubRequest) cancelAnimationFrame(scrubRequest);
     scrubRequest = requestAnimationFrame(() => {
@@ -413,30 +544,48 @@
     if (!gesture) return;
     if (dragScrollRequest) cancelAnimationFrame(dragScrollRequest);
     dragScrollRequest = 0;
-    const {pointer, clip} = gesture;
+    const {pointer, clip, surface} = gesture;
     gesture = null;
-    ghost.hidden = insertion.hidden = true;
+    ghost.hidden = insertion.hidden = layerGhost.hidden = snapLine.hidden = true;
     clip.classList.remove('cg-drag-clip');
-    if (track.hasPointerCapture(pointer)) track.releasePointerCapture(pointer);
+    if (surface.hasPointerCapture(pointer)) surface.releasePointerCapture(pointer);
   }
 
-  track.addEventListener('pointerdown', event => {
+  function beginGesture(event, surface, clip, index, layer, row) {
     if (!event.isPrimary || event.button !== 0 || gesture || !window.CutgrainWorkbench?.perform) return;
+    const edge = event.target.closest('[data-edge]')?.dataset.edge;
+    gesture = {pointer: event.pointerId, clip, index, edge, surface, layer, row, origin: event.clientX,
+      frameScale: length / lane.getBoundingClientRect().width, revision, scrollStart: viewport.scrollLeft,
+      target: index, delta: 0, targets: layer || edge ? snapTargets(layer) : []};
+  }
+  track.addEventListener('pointerdown', event => {
     const clip = event.target.closest('.timeline-clip');
     const index = Number(clip?.dataset.select);
-    if (!clip || !spans[index]) return;
-    const edge = event.target.closest('[data-edge]')?.dataset.edge;
-    gesture = {pointer: event.pointerId, clip, index, edge, origin: event.clientX,
-      frameScale: length / lane.getBoundingClientRect().width, revision, scrollStart: viewport.scrollLeft,
-      target: index, delta: 0};
+    if (clip && spans[index]) beginGesture(event, track, clip, index);
   });
   function paintGesture(clientX) {
-    if (gesture.revision !== revision || !spans[gesture.index]) { stopGesture(); return; }
-    if (gesture.edge) {
-      const distance = clientX - gesture.origin + viewport.scrollLeft - gesture.scrollStart;
-      gesture.delta = Math.round(distance * gesture.frameScale);
+    if (gesture.revision !== revision || !gesture.clip.isConnected) { stopGesture(); return; }
+    const distance = clientX - gesture.origin + viewport.scrollLeft - gesture.scrollStart;
+    if (gesture.layer) {
+      const {edge, layer: {first, last}, row, surface} = gesture;
+      const minimum = edge === 'out' ? first + 1 - last : -first;
+      const maximum = edge === 'in' ? last - first - 1 : length - last;
+      const requested = Math.min(maximum, Math.max(minimum, Math.round(distance * gesture.frameScale)));
+      const edges = edge === 'in' ? [first] : edge === 'out' ? [last] : [first, last];
+      const delta = snapGesture(requested, edges, gesture.targets, minimum, maximum, gesture.bypassSnap);
+      gesture.delta = delta;
+      const start = first + (edge === 'out' ? 0 : delta);
+      const end = last + (edge === 'in' ? 0 : delta);
+      position(layerGhost, start, end);
+      layerGhost.style.setProperty('--cg-layer-row', row);
+      layerGhost.textContent = labelTime(start) + ' – ' + labelTime(end);
+      if (layerGhost.parentElement !== surface) surface.append(layerGhost);
+      layerGhost.hidden = false;
+    } else if (gesture.edge) {
       const span = spans[gesture.index];
       const origin = gesture.edge === 'in' ? span.start : span.next;
+      const delta = Math.round(distance * gesture.frameScale);
+      gesture.delta = snapGesture(delta, [origin], gesture.targets, -origin, length - origin, gesture.bypassSnap);
       position(ghost, Math.max(0, Math.min(length, origin + gesture.delta)));
       ghost.hidden = false;
     } else {
@@ -464,16 +613,17 @@
     }
   }
 
-  track.addEventListener('pointermove', event => {
+  viewport.addEventListener('pointermove', event => {
     if (!gesture || gesture.pointer !== event.pointerId) return;
     if (!event.buttons) { stopGesture(); return; }
     if (!gesture.active && Math.abs(event.clientX - gesture.origin) < 5) return;
     if (!gesture.active) {
-      track.setPointerCapture(event.pointerId);
+      gesture.surface.setPointerCapture(event.pointerId);
       gesture.clip.classList.add('cg-drag-clip');
       gesture.active = true;
     }
     gesture.clientX = event.clientX;
+    gesture.bypassSnap = event.altKey;
     paintGesture(event.clientX);
     if (gesture && !dragScrollRequest && viewport.scrollWidth > viewport.clientWidth) {
       dragScrollRequest = requestAnimationFrame(scrollDuringDrag);
@@ -488,16 +638,20 @@
     setTimeout(() => { suppressClick = false; }, 0);
     if (current.revision !== revision) return;
     try {
-      if (current.edge && current.delta) {
+      if (current.layer && current.delta) {
+        const {collection, index} = current.layer;
+        await window.CutgrainWorkbench.editLayer(collection, index,
+          current.edge ? 'trim-' + current.edge : 'move', current.delta);
+      } else if (!current.layer && current.edge && current.delta) {
         await window.CutgrainWorkbench.perform('trim', current.index, current.edge === 'in' ? 'left' : 'right', current.delta);
-      } else if (!current.edge && current.target !== current.index) {
+      } else if (!current.layer && !current.edge && current.target !== current.index) {
         await window.CutgrainWorkbench.perform('move', current.index, current.target);
       }
     } catch (error) {
       notice(error.message, true);
     }
   });
-  track.addEventListener('click', event => {
+  viewport.addEventListener('click', event => {
     if (!suppressClick) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -512,5 +666,6 @@
       event.stopImmediatePropagation();
     }
   }, true);
+  window.CutgrainLayerTimeline = {paintSelection: paintLayerSelection};
   updateLayout();
 })();

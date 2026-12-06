@@ -7,7 +7,11 @@ description: Cutgrain is the local video editor and converter formerly called Vi
 
 Find Cutgrain in the `tools-cutgrain` repository under My Programs. The Windows launcher is `Open Cutgrain.cmd`. The terminal command remains `vt`.
 
-Open the Windows editor with `vt gui`. Import from **Project media**, choose a range in **Source**, and add it to **Timeline**. Scrub in **Program**, split at the playhead, drag a clip edge to trim, and use **Inspector** for speed, transitions, effects, layers, sound, and review. Use **Render preview** to inspect composed picture and audio. Playback rates are constant per clip and shared with the CLI. Use **Timeline / Roll cut** to shift a boundary by frames while keeping the movie length. Use **Effects / Effect recipes** to load starter templates, reuse JSON, preview a draft and apply it to a clip or the movie. Agents can use the same operations through `vt apply` with `roll_cut` or `set_effects`. List named effect templates with `vt effects --print-json`.
+Open the Windows editor with `vt gui`. Import from **Project media**, choose a range in **Source**, and add it to **Picture**. Scrub the timeline ruler, split at the playhead, drag a clip edge to trim, and use **Inspector** for speed and transitions. Use **Roll cut** to move a boundary while holding the movie length. Playback rates are constant per clip.
+
+Use **+ Layer** to place video, photo or audio at the playhead. Move or trim layers by dragging on their own rows. **Snap** aligns edits with cuts, markers, and other layers. Right-click a picture layer to change its stack order or add its audio. For the CLI, write picture layers back to front in `overlays` and timed sound in `audio_tracks`. Use `vt inspect`, `vt apply` with keyed `set_timing`, and `vt preview` or `vt render` on the same JSON project.
+
+Use **Inspector → Effects** for manual clip and movie controls. **Advanced recipes** loads starting points and previews a draft before applying it. Agents can use `vt apply` with `roll_cut` or `set_effects` and list templates with `vt effects --print-json`. Live Program shows picture layers and plays clip audio. **Render preview** checks the composed effects and full audio mix.
 Use its `bin/vt.cmd` wrapper by absolute path if `vt` is missing from the current PATH. It preserves the caller's working folder. Read `AI_USAGE.md` for the project schema, and use `vt COMMAND --help` for current options. CLI and GUI share the same renderer.
 
 ```powershell
