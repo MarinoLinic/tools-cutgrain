@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import sleep
 
 
 MAX_ENTRIES = 128
@@ -43,13 +44,29 @@ def _marks(raw):
     return {"start": start, "end": end, "still": still}
 
 
+def _retry_file_access(operation, *arguments):
+    # Replace and open can briefly block each other on Windows.
+    attempts = 20
+    for attempt in range(attempts):
+        try:
+            return operation(*arguments)
+        except PermissionError as error:
+            if (os.name != "nt" or getattr(error, "winerror", None) not in {None, 5, 32, 33}
+                    or attempt == attempts - 1):
+                raise
+            sleep(.025)
+
+
 def read_bin(root, project):
     filename = _storage_file(root, project)
-    if not filename.exists():
+    try:
+        with _retry_file_access(filename.open, "rb") as stream:
+            payload = stream.read(MAX_BYTES + 1)
+    except FileNotFoundError:
         return []
-    if filename.stat().st_size > MAX_BYTES:
+    if len(payload) > MAX_BYTES:
         raise ValueError("Saved project media is too large to open")
-    entries = json.loads(filename.read_text(encoding="utf-8"))
+    entries = json.loads(payload)
     return [entry for entry in entries if Path(entry["path"]).is_file()]
 
 
@@ -74,7 +91,7 @@ def write_bin(root, project, entries, registered):
         with NamedTemporaryFile(dir=root, prefix="media-bin-", delete=False) as handle:
             pending = Path(handle.name)
             handle.write(payload)
-        os.replace(pending, filename)
+        _retry_file_access(os.replace, pending, filename)
         pending = None
     finally:
         if pending is not None:

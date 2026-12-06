@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,3 +41,22 @@ class ProjectMediaBinTests(unittest.TestCase):
         self.assertEqual(read_bin(self.root, str(self.project)), [])
         write_bin(self.root, str(self.project), [], set())
         self.assertEqual(read_bin(self.root, str(self.project)), [])
+
+    def test_concurrent_reads_never_see_partial_updates(self):
+        write_bin(self.root, str(self.project), [self.entry], {self.source})
+
+        def exercise(worker):
+            for turn in range(50):
+                if worker % 2:
+                    entry = {**self.entry, "marks": {"start": turn, "end": turn + 1, "still": 3}}
+                    write_bin(self.root, str(self.project), [entry], {self.source})
+                else:
+                    found, = read_bin(self.root, str(self.project))
+                    self.assertEqual(found["path"], str(self.source))
+                    self.assertLess(found["marks"]["start"], found["marks"]["end"])
+
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            list(workers.map(exercise, range(4)))
+
+        self.assertEqual(self.project.read_bytes(), b"fixture")
+        self.assertEqual(self.source.read_bytes(), b"fixture")
