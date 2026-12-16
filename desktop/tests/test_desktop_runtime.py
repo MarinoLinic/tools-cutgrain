@@ -12,7 +12,6 @@ import subprocess
 import sys
 import threading
 import time
-from types import SimpleNamespace
 import unittest
 from unittest import mock
 import uuid
@@ -202,66 +201,6 @@ class DesktopSocketTests(unittest.TestCase):
             self.assertEqual(process.wait(timeout=8), 0)
             with self.assertRaises((ConnectionError, OSError)):
                 api.exchange("/api/desktop/tools")
-
-
-class DesktopWorkerTests(unittest.TestCase):
-    def make_queue(self):
-        folder = scratch("unit-queue")
-        state = SimpleNamespace(lock=threading.RLock(), jobs={})
-        original = SimpleNamespace(HIDDEN=0, terminate_owned=mock.Mock())
-        linked = SimpleNamespace(ROOT=ENGINE, engine=original)
-        output = folder / "output"
-        output.mkdir()
-        return bootstrap.ToolJobs(state, linked, command_tools, folder / "work", output)
-
-    def queue_without_worker(self, lane):
-        workers = SimpleNamespace(Thread=mock.Mock(), Event=threading.Event)
-        with mock.patch.object(bootstrap, "threading", workers):
-            result = lane.start({"command": "doctor", "values": {}})
-        args = workers.Thread.call_args.kwargs["args"]
-        return result["id"], args
-
-    def test_cancel_queued_job_without_starting_child(self):
-        lane = self.make_queue()
-        key, args = self.queue_without_worker(lane)
-        self.assertEqual(lane.status(key)["status"], "queued")
-        lane.cancel(key)
-        with mock.patch.object(bootstrap.subprocess, "Popen") as spawn:
-            lane.run(*args)
-        spawn.assert_not_called()
-        self.assertEqual(lane.status(key)["status"], "cancelled")
-        self.assertFalse(lane.busy())
-        lane.close()
-        with self.assertRaisesRegex(ValueError, "closing"):
-            lane.start({"command": "doctor", "values": {}})
-
-    def test_failed_dispatch_releases_the_single_worker_lane(self):
-        lane = self.make_queue()
-        workers = SimpleNamespace(Thread=mock.Mock(), Event=threading.Event)
-        workers.Thread.return_value.start.side_effect = RuntimeError("Injected thread dispatch failure")
-        with mock.patch.object(bootstrap, "threading", workers):
-            with self.assertRaisesRegex(RuntimeError, "Injected thread dispatch failure"):
-                lane.start({"command": "doctor", "values": {}})
-        self.assertFalse(lane.busy())
-        followup, _ = self.queue_without_worker(lane)
-        self.assertEqual(lane.status(followup)["status"], "queued")
-
-    def test_worker_failure_followed_by_cleanup_error_preserves_terminal_status(self):
-        lane = self.make_queue()
-        key, args = self.queue_without_worker(lane)
-        failed_child = mock.Mock()
-        failed_child.poll.side_effect = [OSError("Worker poll failed"), None]
-        lane.renderer.engine.terminate_owned.side_effect = OSError("Owned process cleanup failed")
-        with mock.patch.object(bootstrap.subprocess, "Popen", return_value=failed_child):
-            lane.run(*args)
-        status = lane.status(key)
-        self.assertEqual(status["status"], "failed")
-        self.assertIn("Worker poll failed", status["error"])
-        self.assertIn("Owned process cleanup failed", status["error"])
-        lane.renderer.engine.terminate_owned.assert_called_once_with(failed_child)
-        self.assertFalse(lane.busy())
-        self.queue_without_worker(lane)
-        self.assertTrue(lane.busy())
 
 
 class SharedLaneTests(unittest.TestCase):

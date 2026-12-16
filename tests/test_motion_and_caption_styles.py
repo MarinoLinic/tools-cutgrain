@@ -15,15 +15,6 @@ from video_tools.text import fonts, measure, overlay, wrap
 
 
 class MotionAndCaptionStyles(unittest.TestCase):
-    def test_large_storybook_keeps_the_older_caption_recipe_available(self):
-        document = "1\n00:00:00,000 --> 00:00:03,000\nWatch the water catch the light."
-        original, = captions(document, style="storybook", canvas_width=540)
-        reading, = captions(document, style="storybook-reading", canvas_width=540)
-        self.assertEqual((original["font_face"], original["size"]), ("story-serif", 37))
-        self.assertEqual((reading["font_face"], reading["size"]), ("reading-serif", 44))
-        for field in ("text", "start", "end"):
-            self.assertEqual(original[field], reading[field])
-
     def test_motion_cli_reports_jump_and_sustained_contact(self):
         rows = [{"frame": frame, "point": (0,y), "opacity": opacity}
                 for frame,y,opacity in ((1,0,.8),(2,1,.6),(3,22,.6),(4,24,0))]

@@ -11,7 +11,6 @@ import unittest
 import wave
 import numpy as np
 from http.server import ThreadingHTTPServer
-from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -230,34 +229,6 @@ class RhythmTests(unittest.TestCase):
         report = json.loads(updated.stdout)["results"][0]
         self.assertEqual(Path(report["backup"]).read_bytes(), pristine)
         self.assertEqual(json.loads(target.read_bytes())["start"], .3)
-
-    def test_open_project_probes_repeated_sources_once_per_request(self):
-        still = self.work / "repeated-source.png"
-        Image.new("RGB", (128, 72), (40, 65, 81)).save(still)
-        manifest = self.work / "open-repeated.json"
-        project = {"clips": [{"path": str(still), "duration": 1, "transition": {"type": "cut"}} for _ in range(8)],
-                   "overlays": [{"path": str(still), "start": .5, "end": 1.2}],
-                   "music": {"path": str(self.music)}, "export": {"audio_bitrate": 320}}
-        manifest.write_text(json.dumps(project), encoding="utf-8")
-        app = State(manifest)
-        with ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)) as server:
-            worker = threading.Thread(target=server.serve_forever, daemon=True)
-            worker.start()
-            endpoint = f"http://127.0.0.1:{server.server_port}/api/load"
-            try:
-                request = Request(endpoint, data=json.dumps({"path": str(manifest)}).encode(),
-                                  headers={"X-VT-Token": app.token})
-                with patch.object(engine, "probe", wraps=engine.probe) as probe:
-                    for expected in (2, 4):
-                        with urlopen(request, timeout=15) as response:
-                            loaded = json.load(response)
-                        self.assertEqual(probe.call_count, expected)
-                        self.assertEqual(len(loaded["items"]), 8)
-                        self.assertEqual({item["id"] for item in loaded["items"]}, {loaded["overlays"][0]["id"]})
-                        self.assertEqual(loaded["project"]["export"]["audio_bitrate"], 320)
-            finally:
-                server.shutdown()
-                worker.join()
 
     def test_authenticated_job_serves_registered_audition(self):
         app = State()

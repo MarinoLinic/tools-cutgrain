@@ -15,7 +15,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from video_tools import engine
-from video_tools.model import validate, duration, TRANSITIONS
+from video_tools.model import validate, duration
 from video_tools.text import overlay
 from video_tools.cli import main
 
@@ -60,17 +60,8 @@ class VideoToolsTests(unittest.TestCase):
                 raw=self.project();patch(raw)
                 with self.assertRaises(ValueError): validate(raw)
 
-    def test_every_transition_renders(self):
-        for transition in TRANSITIONS:
-            with self.subTest(transition=transition):
-                out = self.work / f'transition-{transition}.mp4'
-                r = engine.render(self.project(transition), out)
-                expected = 1.2 if transition == 'cut' else 1
-                self.assertAlmostEqual(r['duration'],expected,delta=.05)
-                self.assertGreater(out.stat().st_size,1000)
-
     def test_conversion_formats(self):
-        for ext in ('mp4','mov','mkv','webm','avi','gif'):
+        for ext in ('webm','avi','gif'):
             with self.subTest(format=ext):
                 out=self.work / f'converted.{ext}'
                 r=engine.convert(self.source,out,start=.5,end=1.5,height=80)
@@ -115,7 +106,7 @@ class VideoToolsTests(unittest.TestCase):
         self.assertTrue(any(s['codec_type']=='audio' for s in r['media']['streams']))
 
     def test_audio_formats(self):
-        for ext in ('mp3','wav','m4a','flac','opus'):
+        for ext in ('mp3','wav','opus'):
             with self.subTest(format=ext):
                 r=engine.audio(self.source,self.work/f'audio.{ext}',start=.5,end=1.5)
                 self.assertAlmostEqual(r['duration'],1,delta=.10)

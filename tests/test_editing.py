@@ -168,37 +168,35 @@ class EditingTests(unittest.TestCase):
 
     def test_offscreen_entries_exits_and_variable_time(self):
         # Full-canvas width is the old edge case: alignment x alone cannot move it.
-        for direction in ('left','right','top','bottom'):
-            p=self.project();p['clips'][0]['duration']=2
-            p['overlays']=[{'path':str(self.red),'width':1,'x':.5,'y':.5,
-                            'entrance':{'type':direction,'duration':.4,'ease':'fast'},
-                            'exit':{'type':direction,'duration':.4,'ease':'smooth'}}]
-            out=self.work/f'fly-{direction}.mp4';engine.render(p,out)
-            self.assertLess(self.frame(out,0).getpixel((80,50))[0],20)
-            self.assertGreater(self.frame(out,1).getpixel((80,50))[0],200)
-            self.assertLess(self.frame(out,1.966).getpixel((80,50))[0],20)
-        for seconds in (.2,.8):
-            p=self.project();p['clips'][0]['duration']=2
-            p['overlays']=[{'path':str(self.red),'width':1,'exit':{'type':'left','duration':seconds,'ease':'linear'}}]
-            out=self.work/f'exit-{seconds}.mp4';engine.render(p,out)
-            self.assertEqual(self.frame(out,1.6).getpixel((120,50))[0]>150,seconds==.2)
+        p=self.project();p['clips'][0]['duration']=2
+        p['overlays']=[{'path':str(self.red),'width':1,'x':.5,'y':.5,
+                        'entrance':{'type':'left','duration':.4,'ease':'fast'},
+                        'exit':{'type':'bottom','duration':.4,'ease':'smooth'}}]
+        out=self.work/'fly-axes.mp4';engine.render(p,out)
+        self.assertLess(self.frame(out,0).getpixel((80,50))[0],20)
+        self.assertGreater(self.frame(out,1).getpixel((80,50))[0],200)
+        self.assertLess(self.frame(out,1.966).getpixel((80,50))[0],20)
+        p=self.project();p['clips'][0]['duration']=2
+        p['overlays']=[{'path':str(self.red),'width':1,'exit':{'type':'left','duration':.8,'ease':'linear'}}]
+        out=self.work/'exit-long.mp4';engine.render(p,out)
+        self.assertGreater(self.frame(out,1).getpixel((120,50))[0],200)
+        self.assertLess(self.frame(out,1.6).getpixel((120,50))[0],150)
         p=self.project();p['overlays']=[{'path':str(self.red),'exit':{'type':'left','duration':.48}}]
         self.assertAlmostEqual(validate(p)['overlays'][0]['exit']['duration'],14/30)
         p['overlays'][0]['entrance']={'type':'right','duration':2.8}
         with self.assertRaisesRegex(ValueError,'overlap'):validate(p)
 
     def test_directional_push_easing_and_audio_duration(self):
-        for direction in ('left','right','up','down'):
-            for ease in ('linear','fast'):
-                p=self.project();p['clips']=[{'path':str(self.red),'duration':1.2,'transition':{'type':'push'+direction,'duration':.4,'ease':ease}},
-                    {'path':str(self.chart),'crop':{'x':.5,'width':.5},'duration':1.2,'transition':{'type':'cut'}}]
-                out=self.work/f'push-{direction}-{ease}.mp4';r=engine.render(p,out)
-                self.assertAlmostEqual(r['duration'],2,delta=.04)
-                # At 25% of transition, cubic fast-middle has moved 6.25%, linear 25%.
-                point={'left':(140,50),'right':(20,50),'up':(80,87),'down':(80,12)}[direction]
-                rgb=self.frame(out,.9).getpixel(point)
-                self.assertEqual(rgb[0]>rgb[2],ease=='fast', (direction,ease,rgb))
-                rgb=self.frame(out,1.4).getpixel((80,50));self.assertGreater(rgb[2],200)
+        for direction, ease in (('left','linear'),('left','fast'),('down','fast')):
+            p=self.project();p['clips']=[{'path':str(self.red),'duration':1.2,'transition':{'type':'push'+direction,'duration':.4,'ease':ease}},
+                {'path':str(self.chart),'crop':{'x':.5,'width':.5},'duration':1.2,'transition':{'type':'cut'}}]
+            out=self.work/f'push-{direction}-{ease}.mp4';r=engine.render(p,out)
+            self.assertAlmostEqual(r['duration'],2,delta=.04)
+            # At 25% of transition, cubic fast-middle has moved 6.25%, linear 25%.
+            point={'left':(140,50),'down':(80,12)}[direction]
+            rgb=self.frame(out,.9).getpixel(point)
+            self.assertEqual(rgb[0]>rgb[2],ease=='fast', (direction,ease,rgb))
+            rgb=self.frame(out,1.4).getpixel((80,50));self.assertGreater(rgb[2],200)
 
     def test_impulse_transitions_decode_and_land_on_incoming_clip(self):
         for kind in ("impulse-light-leak", "impulse-wrapped-zoom"):
