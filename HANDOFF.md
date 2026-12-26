@@ -10,6 +10,7 @@ The Rust crate lives in rust/. Run `scripts/setup-rust-core.ps1` on Windows afte
 - `rust/src/effects.rs`, `recipes.rs`, `layers.rs`, and `xfade.rs` expand validated options into duration-aware presets, overlays, captions, and FFmpeg instructions. Keep user input confined to the typed vocabulary. FFmpeg still runs the pixel and audio work.
 - `rust/src/bin/vt.rs` routes normal command arguments. The Rust executable and desktop adapter use the same project and effect implementations. The Python bridge loads the DLL only from the checkout or the explicit local override. Its request and returned buffer are bounded by the in-process ABI contract.
 - `VT_RUST_CORE_DISABLE=1` uses the Python reference paths for differential testing and rollback. Validate feature parity before extending the install path.
+- Each validation resolves repeated media names against one project folder. Grouped roll cuts reuse a video duration only within that plan while file identity, size and modification time match. Each extension still checks the requested source end. Use `vt apply PROJECT PLAN --in-place --dry-run --print-json` to check the accepted spans before saving.
 
 Run `cargo test --locked --manifest-path rust/Cargo.toml`, then run `rust/tests/compare_runtime.py` with a fresh scratch directory and the release `vt.exe`. Python remains a test oracle for formats and command behavior. Run the existing media suite with the candidate DLL enabled and use the desktop job API fixture to cover commands across both runtimes. Source switching and decoder setup dominated our representative timeline seek measurements. The WebView interface is in use pending a targeted preview optimization.
 
@@ -39,6 +40,8 @@ FilmCraft informed the distinct Source and Program monitors, persistent picture 
 Keep real workspaces, exports, runtime state, optional model downloads and private research in ignored storage. The existing installation can retain local production notes, materials, and pre-release history in `.local/private/`. The Git release contains source, generated stock assets, a licensed map example, and synthetic screenshots. Scan history as well as the staged tree before publishing future changes.
 
 Run the shared Python suite and the desktop adapter tests. For editor changes, use the actual native WebView and verify save/reopen, composed preview, and owned-process cleanup. [Verification commands](VERIFICATION.md)
+
+For decoded cut checks, widen grayscale bytes before subtraction and keep the stream frame count exact. Foreground matte normalization uses a byte lookup with ties-to-even rounding and retains the original channel below weight 12. Run `python -B -m unittest discover -s tests -p "test_rhythm*.py"` and repeat with `test_motion_and_caption_styles.py` for the matte and caption checks.
 
 Desktop preview and input format playback depend on WebView2 media support. The complete composed preview uses FFmpeg. Use the GUI or the CLI for scalar speed per segment, timed accents, motion and transitions. Continuous source-time remapping is outside the current project schema.
 
