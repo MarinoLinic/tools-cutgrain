@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result, ensure};
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 mod helpers;
@@ -274,11 +275,17 @@ fn expanded(path: &str) -> Result<PathBuf> {
     }
 }
 
-pub fn local_file(raw: &Value, base: &Path) -> Result<String> {
-    let name = raw
-        .as_str()
+fn media_name(raw: &Value) -> Result<&str> {
+    raw.as_str()
         .filter(|name| !name.trim().is_empty())
-        .context("A local media path is required")?;
+        .context("A local media path is required")
+}
+
+pub fn local_file(raw: &Value, base: &Path) -> Result<String> {
+    resolve_file(media_name(raw)?, base)
+}
+
+fn resolve_file(name: &str, base: &Path) -> Result<String> {
     let path = expanded(name)?;
     let absolute = if path.is_absolute() {
         path
@@ -287,6 +294,25 @@ pub fn local_file(raw: &Value, base: &Path) -> Result<String> {
     };
     ensure!(absolute.is_file(), "File not found: {}", absolute.display());
     Ok(portable_path(&absolute.canonicalize()?))
+}
+
+// Split clips often share a file. Resolve each exact spelling once per
+// validation, never across project folders, edit steps or publication.
+struct ProjectFiles<'a> {
+    base: &'a Path,
+    resolved: HashMap<String, String>,
+}
+
+impl ProjectFiles<'_> {
+    fn resolve(&mut self, raw: &Value) -> Result<String> {
+        let name = media_name(raw)?;
+        if let Some(path) = self.resolved.get(name) {
+            return Ok(path.clone());
+        }
+        let path = resolve_file(name, self.base)?;
+        self.resolved.insert(name.to_owned(), path.clone());
+        Ok(path)
+    }
 }
 
 fn is_image(path: &str) -> bool {
@@ -305,6 +331,10 @@ fn array(raw: &Value, name: &str, limit: usize) -> Result<Vec<Value>> {
 }
 
 pub fn validate(raw: &Value, base: &Path) -> Result<Value> {
+    let mut files = ProjectFiles {
+        base,
+        resolved: HashMap::new(),
+    };
     let mut project = object(raw, "Project")?;
     let version = project.get("version").unwrap_or(&Value::Null);
     ensure!(
@@ -344,7 +374,7 @@ pub fn validate(raw: &Value, base: &Path) -> Result<Value> {
     let shortest = 0.1_f64.min(1_i64.max(round_frames(0.1 * fps)) as f64 / fps);
     for (index, value) in clips.iter_mut().enumerate() {
         let mut clip = object(value, &format!("Clip {}", index + 1))?;
-        let path = local_file(field(&clip, "path", &Value::Null), base)?;
+        let path = files.resolve(field(&clip, "path", &Value::Null))?;
         clip.insert("path".into(), json!(path));
         let length = num(&clip, "duration", 3.0, "clip duration", shortest, 86400.0)?;
         let length = (86400.0 * fps)
@@ -514,7 +544,12 @@ pub fn validate(raw: &Value, base: &Path) -> Result<Value> {
     project.insert("markers".into(), json!(markers));
     let annotations = validate_annotations(field(&project, "annotations", &Value::Null), total)?;
     project.insert("annotations".into(), annotations);
-    let overlays = normalize_overlays(field(&project, "overlays", &json!([])), base, total, fps)?;
+    let overlays = normalize_overlays(
+        field(&project, "overlays", &json!([])),
+        &mut files,
+        total,
+        fps,
+    )?;
     project.insert("overlays".into(), overlays);
     let export = normalize_export(field(
         &project,
@@ -530,20 +565,29 @@ pub fn validate(raw: &Value, base: &Path) -> Result<Value> {
     )?;
     project.insert("texts".into(), texts);
     if project.get("music").is_some_and(truthy) {
-        let music = normalize_music(&project["music"], base, total)?;
+        let music = normalize_music(&project["music"], &mut files, total)?;
         project.insert("music".into(), music);
     }
-    let tracks = normalize_audio_tracks(field(&project, "audio_tracks", &json!([])), base, total)?;
+    let tracks = normalize_audio_tracks(
+        field(&project, "audio_tracks", &json!([])),
+        &mut files,
+        total,
+    )?;
     project.insert("audio_tracks".into(), tracks);
     project.insert("version".into(), json!(1));
     Ok(Value::Object(project))
 }
 
-fn normalize_overlays(raw: &Value, base: &Path, total: f64, fps: f64) -> Result<Value> {
+fn normalize_overlays(
+    raw: &Value,
+    files: &mut ProjectFiles<'_>,
+    total: f64,
+    fps: f64,
+) -> Result<Value> {
     let mut overlays = array(raw, "overlays", 32)?;
     for value in &mut overlays {
         let mut overlay = object(value, "Overlay")?;
-        let source = local_file(field(&overlay, "path", &Value::Null), base)?;
+        let source = files.resolve(field(&overlay, "path", &Value::Null))?;
         overlay.insert("path".into(), json!(source));
         for (key, default, low, high) in [
             ("start", 0.0, 0.0, total),
@@ -619,7 +663,7 @@ fn normalize_overlays(raw: &Value, base: &Path, total: f64, fps: f64) -> Result<
             "Entrance and exit durations overlap; shorten the moves or lengthen the overlay",
         )?;
         if overlay.get("mask").is_some_and(truthy) {
-            let mask = local_file(&overlay["mask"], base)?;
+            let mask = files.resolve(&overlay["mask"])?;
             overlay.insert("mask".into(), json!(mask));
             let source_start = overlay["source_start"].as_f64().unwrap();
             put_num(
@@ -775,9 +819,9 @@ fn normalize_texts(raw: &Value, width: f64, total: f64, fps: f64) -> Result<Valu
     Ok(json!(texts))
 }
 
-fn normalize_music(raw: &Value, base: &Path, total: f64) -> Result<Value> {
+fn normalize_music(raw: &Value, files: &mut ProjectFiles<'_>, total: f64) -> Result<Value> {
     let mut music = object(raw, "music")?;
-    let source = local_file(field(&music, "path", &Value::Null), base)?;
+    let source = files.resolve(field(&music, "path", &Value::Null))?;
     music.insert("path".into(), json!(source));
     for (key, default, low, high, name) in [
         ("start", 0.0, 0.0, 864000.0, "music start"),
@@ -794,11 +838,11 @@ fn normalize_music(raw: &Value, base: &Path, total: f64) -> Result<Value> {
     Ok(Value::Object(music))
 }
 
-fn normalize_audio_tracks(raw: &Value, base: &Path, total: f64) -> Result<Value> {
+fn normalize_audio_tracks(raw: &Value, files: &mut ProjectFiles<'_>, total: f64) -> Result<Value> {
     let mut tracks = array(raw, "audio_tracks", 64)?;
     for value in &mut tracks {
         let mut track = object(value, "Audio track")?;
-        let source = local_file(field(&track, "path", &Value::Null), base)?;
+        let source = files.resolve(field(&track, "path", &Value::Null))?;
         track.insert("path".into(), json!(source));
         let start = put_num(&mut track, "start", 0.0, "audio timeline start", 0.0, total)?;
         put_num(
