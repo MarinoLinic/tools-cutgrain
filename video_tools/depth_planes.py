@@ -22,19 +22,25 @@ def behind_matte(plate, foreground, radius):
         raise ValueError("Use an RGB plate and an equally sized grayscale foreground matte")
     if radius <= 0:
         return plate.copy()
+    import numpy as np
+
     focus = foreground.filter(ImageFilter.GaussianBlur(.65))
     # Blur premultiplied background channels and divide by the valid sample
     # mass. The sharp leaf cannot leave a colored halo around its outline.
     back = ImageChops.invert(foreground)
     kernel = ImageFilter.GaussianBlur(radius)
-    weight = back.filter(kernel).tobytes()
+    weight = np.asarray(back.filter(kernel))
+    # Both blurred inputs are bytes. Tabulate the same ties-to-even division
+    # for all pairs without allocating floating-point planes at image size.
+    levels = np.arange(256, dtype=np.float64)
+    ratios = 255 * levels / np.maximum(levels[:, None], 12)
+    lookup = np.minimum(255, np.rint(ratios)).astype(np.uint8)
+    keep = weight < 12
     layers = []
     for channel in plate.split():
-        values = ImageChops.multiply(channel, back).filter(kernel).tobytes()
-        original = channel.tobytes()
-        normalized = bytes(min(255, round(255*v/w)) if w >= 12 else local
-                           for v,w,local in zip(values,weight,original,strict=True))
-        layers.append(Image.frombytes("L",plate.size,normalized))
+        values = np.asarray(ImageChops.multiply(channel, back).filter(kernel))
+        normalized = np.where(keep, np.asarray(channel), lookup[weight, values])
+        layers.append(Image.fromarray(normalized))
     return Image.composite(plate, Image.merge("RGB", layers), focus)
 
 
