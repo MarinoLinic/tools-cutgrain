@@ -2,6 +2,8 @@
 import math
 from statistics import median
 
+import numpy as np
+
 from . import engine
 from .media_review import read_video
 
@@ -13,18 +15,23 @@ MAX_CUT_REVIEW_SECONDS = 600
 
 def _picture_changes(stream, frames, runner):
     size = SAMPLE_WIDTH * SAMPLE_HEIGHT
-    previous = stream.read(size)
+    previous = np.frombuffer(stream.read(size), dtype=np.uint8)
     if len(previous) != size:
         raise ValueError('The export contains no complete decoded video frame')
     changes = [0.]
-    while current := stream.read(size):
-        if len(current) != size:
+    delta = np.empty(size, dtype=np.int16)
+    while block := stream.read(size):
+        if len(block) != size:
             raise ValueError('The decoded export ends in an incomplete frame')
         if len(changes) >= frames:
             raise ValueError('The rendered file contains more frames than the project')
         if len(changes) % 120 == 0:
             runner.emit('Checking rendered picture', .04 + .91 * len(changes) / frames)
-        changes.append(sum(abs(now - before) for now, before in zip(current, previous)) / size)
+        current = np.frombuffer(block, dtype=np.uint8)
+        # Widen before subtraction so cuts from light to dark cannot wrap.
+        np.subtract(current, previous, dtype=np.int16, out=delta)
+        np.abs(delta, out=delta)
+        changes.append(int(delta.sum()) / size)
         previous = current
     return changes
 

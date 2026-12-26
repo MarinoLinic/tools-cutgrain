@@ -94,7 +94,8 @@ class HierarchyTests(unittest.TestCase):
 
     def test_decoded_check_distinguishes_an_aligned_cut_from_a_shifted_cut(self):
         with tempfile.TemporaryDirectory() as tmp:
-            paths = [Path(tmp) / (color + '.png') for color in ('black', 'white')]
+            # A downward step must retain its magnitude across unsigned pixels.
+            paths = [Path(tmp) / (color + '.png') for color in ('white', 'black')]
             for path in paths:
                 Image.new('RGB', (96, 64), path.stem).save(path)
             p = {'canvas': {'width': 96, 'height': 64, 'fps': 30}, 'clips': [
@@ -108,6 +109,7 @@ class HierarchyTests(unittest.TestCase):
             p['clips'][1]['duration'] -= 2 / 30
             shifted = check_encoded(output, audit(p))
         self.assertEqual((authored['frames'], authored['summary']['at_cut']), (24, 1))
+        self.assertGreater(authored['cuts'][0]['at_cut_change'], 200)
         self.assertEqual(shifted['summary']['near_cut'], 1)
         self.assertEqual(shifted['cuts'][0]['peak_delta_frames'], -2)
 
