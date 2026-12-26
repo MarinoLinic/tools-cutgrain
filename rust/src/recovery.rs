@@ -51,14 +51,14 @@ fn cancelled(cancel: &AtomicBool) -> Result<()> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Identity {
+pub(crate) struct Identity {
     device: u64,
     file: u64,
     size: u64,
     modified: SystemTime,
 }
 
-fn identity(path: &Path) -> Result<Identity> {
+pub(crate) fn identity(path: &Path) -> Result<Identity> {
     let file = File::open(path)?;
     let metadata = file.metadata()?;
     #[cfg(windows)]

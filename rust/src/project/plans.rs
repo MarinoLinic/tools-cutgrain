@@ -7,6 +7,7 @@
 use super::{
     duration, inspect, number, object, round_frames, transition_default, truthy, validate,
 };
+use crate::recovery::{Identity, identity};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -459,7 +460,48 @@ fn change_timing(item: &mut Value, collection: &str, operation: &Value, fps: f64
     Ok(())
 }
 
-fn roll_cut(project: &mut Value, index: usize, delta: &Value, fps: f64) -> Result<()> {
+// A grouped plan can extend many clips from the same recording. Keep only
+// the measured video duration, and only while the file identity is stable.
+#[derive(Default)]
+struct VideoLengths(BTreeMap<String, (Identity, f64)>);
+
+impl VideoLengths {
+    fn get(&mut self, path: &str) -> Result<f64> {
+        let source = Path::new(path);
+        let before = identity(source).ok();
+        if let Some((cached, length)) = self.0.get(path)
+            && before.as_ref() == Some(cached)
+        {
+            return Ok(*length);
+        }
+        let media = crate::media::probe(source)?;
+        let video = crate::media::streams(&media)
+            .iter()
+            .find(|stream| {
+                stream["codec_type"] == "video" && stream["disposition"]["attached_pic"] != 1
+            })
+            .context("The outgoing source needs a video track")?;
+        let length = [&video["duration"], &media["format"]["duration"]]
+            .into_iter()
+            .filter_map(|value| value.as_f64().or_else(|| value.as_str()?.parse().ok()))
+            .find(|length| length.is_finite() && *length > 0.)
+            .context("Cannot establish the outgoing video source duration")?;
+        if let Some(before) = before
+            && identity(source).ok().as_ref() == Some(&before)
+        {
+            self.0.insert(path.to_owned(), (before, length));
+        }
+        Ok(length)
+    }
+}
+
+fn roll_cut(
+    project: &mut Value,
+    index: usize,
+    delta: &Value,
+    fps: f64,
+    lengths: &mut VideoLengths,
+) -> Result<()> {
     let delta = delta
         .as_i64()
         .filter(|value| *value != 0 && value.unsigned_abs() <= 10_000_000)
@@ -494,18 +536,7 @@ fn roll_cut(project: &mut Value, index: usize, delta: &Value, fps: f64) -> Resul
 
     let outgoing_path = outgoing["path"].as_str().unwrap();
     if delta > 0 && !super::is_image(outgoing_path) && outgoing["freeze_at"].is_null() {
-        let media = crate::media::probe(Path::new(outgoing_path))?;
-        let source_length = crate::media::streams(&media)
-            .iter()
-            .find(|stream| {
-                stream["codec_type"] == "video" && stream["disposition"]["attached_pic"] != 1
-            })
-            .context("The outgoing source needs a video track")?;
-        let length = [&source_length["duration"], &media["format"]["duration"]]
-            .into_iter()
-            .filter_map(|value| value.as_f64().or_else(|| value.as_str()?.parse().ok()))
-            .find(|length| length.is_finite() && *length > 0.)
-            .context("Cannot establish the outgoing video source duration")?;
+        let length = lengths.get(outgoing_path)?;
         let end = outgoing["start"].as_f64().unwrap()
             + first as f64 / fps * outgoing["speed"].as_f64().unwrap();
         ensure!(
@@ -599,6 +630,7 @@ pub fn edit_project(raw: &Value, plan: &Value, base: &Path) -> Result<(Value, Va
     let mut project = validate(raw, base)?;
     let fps = project["canvas"]["fps"].as_f64().unwrap();
     let mut targets = Vec::new();
+    let mut lengths = VideoLengths::default();
     for (step, operation) in operations.iter().enumerate() {
         let op = object(operation, "Operation")?;
         let kind = operation["op"]
@@ -641,7 +673,13 @@ pub fn edit_project(raw: &Value, plan: &Value, base: &Path) -> Result<(Value, Va
                 "Roll cut needs an outgoing clip target"
             );
             project = validate(&project, base).context("Before rolling this cut")?;
-            roll_cut(&mut project, index, &operation["delta_frames"], fps)?;
+            roll_cut(
+                &mut project,
+                index,
+                &operation["delta_frames"],
+                fps,
+                &mut lengths,
+            )?;
             targets.push((kind.to_owned(), collection, index));
             continue;
         }
